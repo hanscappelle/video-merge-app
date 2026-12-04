@@ -2,7 +2,9 @@ package be.hcpl.android.videomerge
 
 import android.net.Uri
 import android.content.Context
+import android.media.MediaExtractor
 import android.media.MediaMetadataRetriever
+import android.media.MediaFormat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
@@ -24,6 +26,18 @@ internal fun readVideoDurationUs(context: Context, uri: Uri): Long {
         return duration * 1_000
     } finally {
         retriever.release()
+    }
+}
+
+internal fun hasAudioTrack(context: Context, uri: Uri): Boolean {
+    val extractor = MediaExtractor()
+    return try {
+        extractor.setDataSource(context, uri, null)
+        (0 until extractor.trackCount).any {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+        }
+    } finally {
+        extractor.release()
     }
 }
 
@@ -68,6 +82,43 @@ internal fun createVideoMergeComposition(
     }
     val sequence = EditedMediaItemSequence.Builder(items).experimentalSetForceAudioTrack(true).build()
     return Composition.Builder(sequence).build()
+}
+
+internal fun createAudioMixComposition(
+    destinationUri: Uri,
+    sourceUri: Uri,
+    sourceDurationUs: Long,
+    destinationGain: Float = 0.5f,
+    sourceGain: Float = 0.5f,
+): Composition {
+    require(sourceDurationUs > 0)
+    require(destinationGain in 0f..1f && sourceGain in 0f..1f)
+    fun audioEffects(gain: Float): Effects {
+        val mixer = ChannelMixingAudioProcessor().apply {
+            for (channels in 1..6) putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(channels, 2))
+        }
+        return Effects(listOf(ToInt16PcmAudioProcessor(), mixer, PcmGainAudioProcessor(gain)), emptyList())
+    }
+
+    val destinationItem = EditedMediaItem.Builder(MediaItem.fromUri(destinationUri))
+        .setEffects(audioEffects(destinationGain))
+        .build()
+    val sourceMediaItem = MediaItem.Builder()
+        .setUri(sourceUri)
+        .setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(0)
+                .setEndPositionMs(sourceDurationUs / 1_000)
+                .build(),
+        )
+        .build()
+    val sourceItem = EditedMediaItem.Builder(sourceMediaItem)
+        .setRemoveVideo(true)
+        .setEffects(audioEffects(sourceGain))
+        .build()
+    val destinationSequence = EditedMediaItemSequence.Builder(destinationItem).experimentalSetForceAudioTrack(true).build()
+    val sourceSequence = EditedMediaItemSequence.Builder(sourceItem).experimentalSetForceAudioTrack(true).build()
+    return Composition.Builder(destinationSequence, sourceSequence).build()
 }
 
 internal fun createTrimComposition(uri: Uri, ranges: List<VideoRange>, audioGain: Float = 1f): Composition {

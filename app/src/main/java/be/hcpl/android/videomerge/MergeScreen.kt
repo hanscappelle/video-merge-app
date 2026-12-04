@@ -56,6 +56,9 @@ internal fun MergeScreen(
     clips: List<VideoClip>,
     trimClip: VideoClip?,
     splitClip: VideoClip?,
+    mixDestination: VideoClip?,
+    mixSource: VideoClip?,
+    mixSourceLevel: Float,
     mode: EditorMode,
     splitDurationUs: Long?,
     splitPositionFraction: Float,
@@ -83,6 +86,9 @@ internal fun MergeScreen(
     onSplitPosition: (Float) -> Unit,
     onAddSplitPoint: () -> Unit,
     onRemoveSplitPoint: (Long) -> Unit,
+    onChooseMixDestination: () -> Unit,
+    onChooseMixSource: () -> Unit,
+    onMixSourceLevel: (Float) -> Unit,
     onAdd: () -> Unit,
     onRemove: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
@@ -96,6 +102,7 @@ internal fun MergeScreen(
         EditorMode.MERGE -> clips.size >= 2
         EditorMode.TRIM -> trimClip != null && beforeValid && afterValid
         EditorMode.SPLIT -> splitClip != null && splitDurationUs != null && splitPointsUs.isNotEmpty()
+        EditorMode.MIX_AUDIO -> mixDestination != null && mixSource != null
     }
     val selectedSplitPointUs = splitDurationUs?.let { (it * splitPositionFraction).toLong() }
     val canAddSplitPoint = splitDurationUs?.let { duration ->
@@ -118,6 +125,7 @@ internal fun MergeScreen(
                                             EditorMode.MERGE -> R.string.merge
                                             EditorMode.TRIM -> R.string.trim_silence
                                             EditorMode.SPLIT -> R.string.split_video
+                                            EditorMode.MIX_AUDIO -> R.string.mix_audio
                                         },
                                     ),
                                 )
@@ -145,17 +153,24 @@ internal fun MergeScreen(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onAdd, enabled = !exporting, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Text(stringResource(if (mode == EditorMode.MERGE) R.string.add_video else R.string.choose_video))
+                    if (mode != EditorMode.MIX_AUDIO) {
+                        OutlinedButton(onClick = onAdd, enabled = !exporting, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Text(stringResource(if (mode == EditorMode.MERGE) R.string.add_video else R.string.choose_video))
+                        }
                     }
-                    Button(onClick = if (exporting) onCancel else onExport, enabled = exporting || canExport, modifier = Modifier.weight(1f)) {
+                    Button(
+                        onClick = if (exporting) onCancel else onExport,
+                        enabled = exporting || canExport,
+                        modifier = Modifier.weight(if (mode == EditorMode.MIX_AUDIO) 2f else 1f),
+                    ) {
                         Text(
                             stringResource(
                                 if (exporting) R.string.cancel else when (mode) {
                                     EditorMode.MERGE -> R.string.merge
                                     EditorMode.TRIM -> R.string.trim
                                     EditorMode.SPLIT -> R.string.split_video
+                                    EditorMode.MIX_AUDIO -> R.string.mix_audio
                                 },
                             ),
                         )
@@ -262,6 +277,33 @@ internal fun MergeScreen(
                         }
                     }
                 }
+            } else if (mode == EditorMode.MIX_AUDIO) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.padding(vertical = 24.dp)) {
+                        AudioMixInput(
+                            title = stringResource(R.string.mix_destination),
+                            clip = mixDestination,
+                            onChoose = onChooseMixDestination,
+                        )
+                        AudioMixInput(
+                            title = stringResource(R.string.mix_source),
+                            clip = mixSource,
+                            onChoose = onChooseMixSource,
+                        )
+                        Text(stringResource(R.string.mix_balance, (mixSourceLevel * 100).toInt()), style = MaterialTheme.typography.titleSmall)
+                        Slider(
+                            value = mixSourceLevel,
+                            onValueChange = onMixSourceLevel,
+                            valueRange = 0f..1f,
+                            steps = 9,
+                            enabled = !exporting,
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(R.string.mix_destination_audio), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.mix_source_audio), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             } else {
                 item {
                     Row(
@@ -336,6 +378,27 @@ private fun AudioAnalysisAnimation() {
                 modifier = Modifier.width(4.dp).height(24.dp * level)
                     .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
             )
+        }
+    }
+}
+
+@Composable
+private fun AudioMixInput(title: String, clip: VideoClip?, onChoose: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        if (clip != null) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                VideoPreview(clip.uri) { duration ->
+                    Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text(clip.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(duration ?: "--:--", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = onChoose) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Text(stringResource(if (clip == null) R.string.choose_mix_video else R.string.change_mix_video))
         }
     }
 }

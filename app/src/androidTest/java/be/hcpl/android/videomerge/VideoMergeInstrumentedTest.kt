@@ -145,4 +145,59 @@ class VideoMergeInstrumentedTest {
             output.delete()
         }
     }
+
+    @Test
+    fun mixesSourceAudioOverDestinationAndKeepsDestinationVideo() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val destination = File(context.cacheDir, "audio-mix-destination.mp4")
+        val source = File(context.cacheDir, "audio-mix-source.mp4")
+        val output = File(context.cacheDir, "audio-mix-output.mp4")
+        val done = CountDownLatch(1)
+        val failure = AtomicReference<ExportException?>()
+        try {
+            instrumentation.context.assets.open("silence-fixture.mp4").use { asset ->
+                destination.outputStream().use { asset.copyTo(it) }
+            }
+            instrumentation.context.assets.open("merge-stereo-portrait.mp4").use { asset ->
+                source.outputStream().use { asset.copyTo(it) }
+            }
+            val destinationUri = Uri.fromFile(destination)
+            val sourceUri = Uri.fromFile(source)
+            assertTrue(hasAudioTrack(context, destinationUri))
+            assertTrue(hasAudioTrack(context, sourceUri))
+            val expectedDurationUs = readVideoDurationUs(context, destinationUri)
+            val sourceDurationUs = minOf(expectedDurationUs, readVideoDurationUs(context, sourceUri))
+            lateinit var transformer: Transformer
+            instrumentation.runOnMainSync {
+                transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, result: ExportResult) { done.countDown() }
+                    override fun onError(composition: Composition, result: ExportResult, exception: ExportException) {
+                        failure.set(exception)
+                        done.countDown()
+                    }
+                }).build()
+                transformer.start(createAudioMixComposition(destinationUri, sourceUri, sourceDurationUs, 0.3f, 0.7f), output.absolutePath)
+            }
+            if (!done.await(90, TimeUnit.SECONDS)) {
+                instrumentation.runOnMainSync { transformer.cancel() }
+                throw AssertionError("Audio mix export timed out")
+            }
+            failure.get()?.let { throw AssertionError("Audio mix export failed", it) }
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(output.absolutePath)
+                val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+                assertTrue("Unexpected destination duration: $durationMs", kotlin.math.abs(durationMs * 1_000 - expectedDurationUs) < 250_000)
+                assertEquals("yes", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
+                assertEquals("yes", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO))
+            } finally {
+                retriever.release()
+            }
+        } finally {
+            destination.delete()
+            source.delete()
+            output.delete()
+        }
+    }
 }

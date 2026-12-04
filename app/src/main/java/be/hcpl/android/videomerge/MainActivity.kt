@@ -36,12 +36,16 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 internal data class VideoClip(val uri: Uri, val name: String)
-internal enum class EditorMode { MERGE, TRIM, SPLIT }
+internal enum class EditorMode { MERGE, TRIM, SPLIT, MIX_AUDIO }
 
 class MainActivity : ComponentActivity() {
 	private var clips by mutableStateOf<List<VideoClip>>(emptyList())
 	private var trimClip by mutableStateOf<VideoClip?>(null)
 	private var splitClip by mutableStateOf<VideoClip?>(null)
+	private var mixDestination by mutableStateOf<VideoClip?>(null)
+	private var mixSource by mutableStateOf<VideoClip?>(null)
+	private var mixSourceLevel by mutableFloatStateOf(0.5f)
+	private var selectingMixSource = false
 	private var splitDurationUs by mutableStateOf<Long?>(null)
 	private var splitPositionFraction by mutableFloatStateOf(0.5f)
 	private var splitPointsUs by mutableStateOf<List<Long>>(emptyList())
@@ -96,6 +100,8 @@ class MainActivity : ComponentActivity() {
 					splitPointsUs = emptyList()
 					splitPositionFraction = 0.5f
 					requestSplitDuration()
+				} else if (mode == EditorMode.MIX_AUDIO) {
+					if (selectingMixSource) mixSource = clip else mixDestination = clip
 				} else clips = clips + clip
 			} catch (_: SecurityException) {
 				showMessage(getString(R.string.error_access))
@@ -115,6 +121,13 @@ class MainActivity : ComponentActivity() {
 		splitClip = savedInstanceState?.getString("split_uri")?.let {
 			VideoClip(Uri.parse(it), savedInstanceState.getString("split_name") ?: getString(R.string.video_fallback))
 		}
+		mixDestination = savedInstanceState?.getString("mix_destination_uri")?.let {
+			VideoClip(Uri.parse(it), savedInstanceState.getString("mix_destination_name") ?: getString(R.string.video_fallback))
+		}
+		mixSource = savedInstanceState?.getString("mix_source_uri")?.let {
+			VideoClip(Uri.parse(it), savedInstanceState.getString("mix_source_name") ?: getString(R.string.video_fallback))
+		}
+		mixSourceLevel = savedInstanceState?.getFloat("mix_source_level", 0.5f) ?: 0.5f
 		splitPointsUs = savedInstanceState?.getLongArray("split_points")?.toList().orEmpty()
 		splitPositionFraction = savedInstanceState?.getFloat("split_position", 0.5f) ?: 0.5f
 		trimClip = savedInstanceState?.getString("trim_uri")?.let {
@@ -133,7 +146,9 @@ class MainActivity : ComponentActivity() {
 		setContent {
 			MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF176B58), secondary = Color(0xFF49655D))) {
 				MergeScreen(
-					clips = clips, trimClip = trimClip, splitClip = splitClip, mode = mode, thresholdDb = thresholdDb,
+					clips = clips, trimClip = trimClip, splitClip = splitClip,
+					mixDestination = mixDestination, mixSource = mixSource, mode = mode, thresholdDb = thresholdDb,
+					mixSourceLevel = mixSourceLevel,
 					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
 					splitPointsUs = splitPointsUs, splitLoading = splitLoading, splitFailed = splitFailed,
 					fadeToBlack = fadeToBlack, normalizeAudio = normalizeAudio,
@@ -152,13 +167,14 @@ class MainActivity : ComponentActivity() {
 					onAfterFrames = { afterFrames = it; updateTrimPreview() },
 					onSplitPosition = { splitPositionFraction = it },
 					onAddSplitPoint = ::addSplitPoint, onRemoveSplitPoint = ::removeSplitPoint,
+					onChooseMixDestination = ::chooseMixDestination, onChooseMixSource = ::chooseMixSource,
+					onMixSourceLevel = { mixSourceLevel = it },
 					onAdd = ::addVideo, onRemove = ::removeVideo, onMove = ::moveVideo,
 					onExport = ::requestExport, onCancel = ::cancelExport,
 				)
 			}
 		}
 			if (mode == EditorMode.TRIM && trimClip != null) requestTrimPreview()
-			if (mode == EditorMode.SPLIT && splitClip != null) requestSplitDuration()
 		if (mode == EditorMode.SPLIT && splitClip != null) requestSplitDuration()
 	}
 
@@ -272,6 +288,16 @@ class MainActivity : ComponentActivity() {
 		}
 	}
 
+	private fun chooseMixDestination() {
+		selectingMixSource = false
+		addVideo()
+	}
+
+	private fun chooseMixSource() {
+		selectingMixSource = true
+		addVideo()
+	}
+
 	private fun removeVideo(index: Int) {
 		clips = clips.filterIndexed { position, _ -> position != index }
 	}
@@ -288,6 +314,7 @@ class MainActivity : ComponentActivity() {
 		if (mode == EditorMode.MERGE && clips.size < 2) return
 		if (mode == EditorMode.TRIM && (trimClip == null || beforeFrames.toIntOrNull() == null || afterFrames.toIntOrNull() == null)) return
 		if (mode == EditorMode.SPLIT && (splitClip == null || splitDurationUs == null || splitPointsUs.isEmpty())) return
+		if (mode == EditorMode.MIX_AUDIO && (mixDestination == null || mixSource == null)) return
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
 			checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
 		) {
@@ -298,6 +325,10 @@ class MainActivity : ComponentActivity() {
 	}
 
 	private fun startExport() {
+		if (mode == EditorMode.MIX_AUDIO) {
+			startAudioMixExport()
+			return
+		}
 		if (mode == EditorMode.SPLIT) {
 			startSplitExport()
 			return
@@ -360,6 +391,36 @@ class MainActivity : ComponentActivity() {
 				startTransformer(createVideoMergeComposition(clips.map { it.uri }), output, generation)
 			} catch (exception: Exception) {
 				exportFailed(exception)
+			}
+		}
+	}
+
+	private fun startAudioMixExport() {
+		val destination = mixDestination ?: return
+		val source = mixSource ?: return
+		val sourceGain = mixSourceLevel
+		val destinationGain = 1f - sourceGain
+		val output = File(cacheDir, "audio_mix_${System.currentTimeMillis()}.mp4")
+		outputFile = output
+		cancelled = false
+		val generation = ++exportGeneration
+		progress = 0
+		analyzing = true
+		analysisTask = analysisExecutor.submit {
+			try {
+				val destinationDurationUs = readVideoDurationUs(this, destination.uri)
+				if (!hasAudioTrack(this, source.uri)) throw IOException(getString(R.string.audio_mix_source_missing))
+				val sourceDurationUs = minOf(destinationDurationUs, readVideoDurationUs(this, source.uri))
+				val composition = createAudioMixComposition(destination.uri, source.uri, sourceDurationUs, destinationGain, sourceGain)
+				handler.post {
+					if (!cancelled && generation == exportGeneration) {
+						analysisTask = null
+						analyzing = false
+						startTransformer(composition, output, generation)
+					}
+				}
+			} catch (exception: Exception) {
+				handler.post { if (!cancelled && generation == exportGeneration) exportFailed(exception) }
 			}
 		}
 	}
@@ -449,15 +510,24 @@ class MainActivity : ComponentActivity() {
 					stopProgress()
 					transformer = null
 					try {
-						val uri = saveVideo(output)
+						val uri = if (mode == EditorMode.MIX_AUDIO) {
+							saveVideo(output, "audio_mix_${System.currentTimeMillis()}.mp4")
+						} else saveVideo(output)
 						output.delete()
 						outputFile = null
-						if (mode == EditorMode.TRIM) {
-							trimClip = null
-							silenceAnalysis = null
-							silenceAnalysisUri = null
-							trimPreview = null
-						} else clips = emptyList()
+						when (mode) {
+							EditorMode.TRIM -> {
+								trimClip = null
+								silenceAnalysis = null
+								silenceAnalysisUri = null
+								trimPreview = null
+							}
+							EditorMode.MIX_AUDIO -> {
+								mixDestination = null
+								mixSource = null
+							}
+							EditorMode.MERGE, EditorMode.SPLIT -> clips = emptyList()
+						}
 						progress = null
 						openVideo(uri)
 					} catch (exception: Exception) {
@@ -562,6 +632,11 @@ class MainActivity : ComponentActivity() {
 		outState.putStringArrayList("video_names", ArrayList(clips.map { it.name }))
 		outState.putString("split_uri", splitClip?.uri?.toString())
 		outState.putString("split_name", splitClip?.name)
+		outState.putString("mix_destination_uri", mixDestination?.uri?.toString())
+		outState.putString("mix_destination_name", mixDestination?.name)
+		outState.putString("mix_source_uri", mixSource?.uri?.toString())
+		outState.putString("mix_source_name", mixSource?.name)
+		outState.putFloat("mix_source_level", mixSourceLevel)
 		outState.putLongArray("split_points", splitPointsUs.toLongArray())
 		outState.putFloat("split_position", splitPositionFraction)
 		outState.putString("trim_uri", trimClip?.uri?.toString())

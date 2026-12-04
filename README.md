@@ -10,6 +10,8 @@ Trim silence from one video by choosing an audio threshold and the number of fra
 
 Split a video by adding manual cut points. Each resulting segment is saved as a separate video in Movies/ClipComposer.
 
+Mix audio by choosing a destination video and a source video. The destination picture and original audio are retained, and the source audio is blended over it with an adjustable balance. The mixed result is saved as a new MP4.
+
 Build with `./gradlew :app:assembleDebug`. Android SDK 36 and Java 17 are required.
 
 ## Upcoming Ideas

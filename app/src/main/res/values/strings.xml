@@ -8,6 +8,15 @@
     <string name="trim_silence">Trim silence</string>
     <string name="trim">Trim</string>
     <string name="split_video">Split video</string>
+    <string name="mix_audio">Mix audio</string>
+    <string name="mix_destination">Destination video</string>
+    <string name="mix_source">Audio source video</string>
+    <string name="choose_mix_video">Choose video</string>
+    <string name="change_mix_video">Change video</string>
+    <string name="audio_mix_source_missing">The selected audio source has no audio track.</string>
+    <string name="mix_balance">Source audio: %1$d%%</string>
+    <string name="mix_destination_audio">Original audio</string>
+    <string name="mix_source_audio">Source audio</string>
     <string name="choose_video">Choose video</string>
     <string name="split_duration_loading">Reading video duration...</string>
     <string name="split_duration_failed">Could not read the video duration.</string>
