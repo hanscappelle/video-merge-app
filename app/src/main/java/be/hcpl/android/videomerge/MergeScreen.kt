@@ -1,5 +1,7 @@
 package be.hcpl.android.videomerge
 
+import android.util.Log
+import android.text.format.Formatter
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -24,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -39,20 +42,27 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
 @Composable
 internal fun MergeScreen(
@@ -119,28 +129,39 @@ internal fun MergeScreen(
     } == true
     Scaffold(
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 20.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
-                ScrollableTabRow(selectedTabIndex = mode.ordinal, edgePadding = 0.dp) {
-                    EditorMode.entries.forEach { option ->
-                        Tab(
-                            selected = mode == option,
-                            onClick = { onMode(option) },
-                            enabled = !exporting,
-                            text = {
-                                Text(
-                                    stringResource(
-                                        when (option) {
+                Text(stringResource(R.string.tools), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    EditorMode.entries.chunked(3).forEach { options ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            options.forEach { option ->
+                                val selected = mode == option
+                                Box(
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                            RoundedCornerShape(8.dp),
+                                        )
+                                        .selectable(selected = selected, enabled = !exporting, role = Role.Tab, onClick = { onMode(option) })
+                                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        stringResource(when (option) {
                                             EditorMode.MERGE -> R.string.merge
                                             EditorMode.TRIM -> R.string.trim_silence
                                             EditorMode.SPLIT -> R.string.split_video
                                             EditorMode.MIX_AUDIO -> R.string.mix_audio
                                             EditorMode.COMPRESS -> R.string.compress_video
-                                        },
-                                    ),
-                                )
-                            },
-                        )
+                                        }),
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -191,6 +212,26 @@ internal fun MergeScreen(
         },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = 24.dp)) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = stringResource(when (mode) {
+                            EditorMode.MERGE -> R.string.merge_info
+                            EditorMode.TRIM -> R.string.trim_info
+                            EditorMode.SPLIT -> R.string.split_info
+                            EditorMode.MIX_AUDIO -> R.string.mix_info
+                            EditorMode.COMPRESS -> R.string.compress_info
+                        }),
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             if (mode == EditorMode.TRIM) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 16.dp)) {
@@ -303,6 +344,11 @@ internal fun MergeScreen(
                         } else {
                             Text(stringResource(R.string.empty))
                         }
+                        if (compressionClip != null) {
+                            key(compressionClip.uri) {
+                                CompressionEstimates(compressionClip.uri, compressionResolution, compressionBitrate)
+                            }
+                        }
                         Text(stringResource(R.string.compression_resolution), style = MaterialTheme.typography.titleSmall)
                         CompressionResolution.entries.forEach { option ->
                             val label = when (option) {
@@ -398,6 +444,63 @@ internal fun MergeScreen(
                 HorizontalDivider()
                 }
             }
+        }
+    }
+}
+
+private sealed interface CompressionEstimateState {
+    data object Loading : CompressionEstimateState
+    data object Failed : CompressionEstimateState
+    data class Ready(val info: CompressionSourceInfo) : CompressionEstimateState
+}
+
+@Composable
+private fun CompressionEstimates(uri: android.net.Uri, resolution: CompressionResolution, bitrate: CompressionBitrate) {
+    val context = LocalContext.current
+    val state by produceState<CompressionEstimateState>(CompressionEstimateState.Loading, uri) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                CompressionEstimateState.Ready(readCompressionSourceInfo(context, uri))
+            } catch (exception: IOException) {
+                Log.w("CompressionEstimate", "Could not read video metadata", exception)
+                CompressionEstimateState.Failed
+            } catch (exception: SecurityException) {
+                Log.w("CompressionEstimate", "Could not read video metadata", exception)
+                CompressionEstimateState.Failed
+            } catch (exception: IllegalArgumentException) {
+                Log.w("CompressionEstimate", "Could not read video metadata", exception)
+                CompressionEstimateState.Failed
+            } catch (exception: IllegalStateException) {
+                Log.w("CompressionEstimate", "Could not read video metadata", exception)
+                CompressionEstimateState.Failed
+            }
+        }
+    }
+    when (val current = state) {
+        CompressionEstimateState.Loading -> Text(stringResource(R.string.compression_estimate_loading))
+        CompressionEstimateState.Failed -> Text(stringResource(R.string.compression_estimate_failed), color = MaterialTheme.colorScheme.error)
+        is CompressionEstimateState.Ready -> {
+            val info = current.info
+            val originalSize = info.originalSizeBytes?.let { Formatter.formatShortFileSize(context, it) }
+                ?: stringResource(R.string.compression_size_unknown)
+            val targetBitrate = compressionTargetBitrate(info.width, info.height, resolution, bitrate)
+            val target = Formatter.formatShortFileSize(context, estimateCompressionBytes(info.durationUs, targetBitrate, info.audioBitrate))
+            Text(stringResource(R.string.compression_original_size, originalSize), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(if (info.audioBitrate == null) R.string.compression_estimate_video_only else R.string.compression_estimate_target, target),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            CompressionBitrate.entries.forEach { option ->
+                val label = stringResource(when (option) {
+                    CompressionBitrate.HIGH_COMPRESSION -> R.string.compression_bitrate_high
+                    CompressionBitrate.MEDIUM -> R.string.compression_bitrate_medium
+                    CompressionBitrate.LOW_COMPRESSION -> R.string.compression_bitrate_low
+                })
+                val optionBitrate = compressionTargetBitrate(info.width, info.height, resolution, option)
+                val size = Formatter.formatShortFileSize(context, estimateCompressionBytes(info.durationUs, optionBitrate, info.audioBitrate))
+                Text(stringResource(R.string.compression_estimate_option, label, size), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(stringResource(R.string.compression_estimate_explanation), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

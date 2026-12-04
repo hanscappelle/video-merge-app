@@ -2,6 +2,8 @@
 
 An Android app for combining videos into a single MP4.
 
+Each tool includes a short guide in the app. Processing is performed on the device and creates new videos without replacing the originals.
+
 Add at least two videos, arrange them in playback order, and tap Merge. The result is saved to Movies/ClipComposer. Audio is mixed to stereo, and clips without audio remain silent. Enable audio normalization to balance levels between clips. Videos are re-encoded; mixed HDR formats or unusual audio channel layouts may not work on every device.
 
 Optionally fade through black between clips. Each clip fades for up to half a second at the join; audio is not faded.
@@ -12,7 +14,9 @@ Split a video by adding manual cut points. Each resulting segment is saved as a 
 
 Mix audio by choosing a destination video and a source video. The destination picture and original audio are retained, and the source audio is blended over it with an adjustable balance. The mixed result is saved as a new MP4.
 
-Reduce the size of one video by choosing a maximum resolution and a video bitrate. The resolution limit applies to the shorter edge, preserves the aspect ratio, and does not upscale smaller videos. The video is re-encoded as H.264 with its audio retained and saved as a new MP4 in Movies/ClipComposer. Lower bitrates trade quality for size; the resulting file is not guaranteed to be smaller than an already compressed source. Device encoder capabilities may limit the available settings.
+Reduce the size of one video by choosing a maximum resolution and a compression level. The resolution limit applies to the shorter edge, preserves the aspect ratio, and does not upscale smaller videos. The video is re-encoded as H.264 with its audio retained and saved as a new MP4 in Movies/ClipComposer. Stronger compression trades quality for size; the resulting file is not guaranteed to be smaller than an already compressed source. Device encoder capabilities may limit the available settings.
+
+The size-reduction screen shows the original file size when available and estimated sizes for the selected resolution and each compression level. The target video bitrate scales with the square of the output's shorter edge, relative to 1, 2.5, or 5 Mbps at 720 pixels, bounded to 0.25–20 Mbps. Limits above the source resolution do not upscale or change the estimate. Estimates use duration and the requested video bitrate, plus the source audio bitrate when known; otherwise they exclude audio. They exclude container overhead and actual output can differ.
 
 Build with `./gradlew :app:assembleDebug`. Android SDK 36 and Java 17 are required.
 

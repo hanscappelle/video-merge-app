@@ -351,10 +351,24 @@ class MainActivity : ComponentActivity() {
 			cancelled = false
 			val generation = ++exportGeneration
 			progress = 0
-			try {
-				startTransformer(createCompressionComposition(clip.uri, compressionResolution), output, generation, compressionBitrate)
-			} catch (exception: Exception) {
-				exportFailed(exception)
+			val resolution = compressionResolution
+			val quality = compressionBitrate
+			analyzing = true
+			analysisTask = analysisExecutor.submit {
+				try {
+					val info = readCompressionSourceInfo(this, clip.uri)
+					val bitrate = compressionTargetBitrate(info.width, info.height, resolution, quality)
+					val composition = createCompressionComposition(clip.uri, resolution)
+					handler.post {
+						if (!cancelled && generation == exportGeneration) {
+							analysisTask = null
+							analyzing = false
+							startTransformer(composition, output, generation, bitrate)
+						}
+					}
+				} catch (exception: Exception) {
+					handler.post { if (!cancelled && generation == exportGeneration) exportFailed(exception) }
+				}
 			}
 			return
 		}
@@ -535,7 +549,7 @@ class MainActivity : ComponentActivity() {
 		}
 	}
 
-	private fun startTransformer(composition: Composition, output: File, generation: Int, compression: CompressionBitrate? = null) {
+	private fun startTransformer(composition: Composition, output: File, generation: Int, compression: Int? = null) {
 		try {
 			val builder = Transformer.Builder(this)
 			if (compression != null) {
