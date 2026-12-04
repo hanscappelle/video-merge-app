@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -35,22 +36,43 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 internal data class VideoClip(val uri: Uri, val name: String)
-internal enum class EditorMode { MERGE, TRIM }
+internal enum class EditorMode { MERGE, TRIM, SPLIT }
 
 class MainActivity : ComponentActivity() {
 	private var clips by mutableStateOf<List<VideoClip>>(emptyList())
 	private var trimClip by mutableStateOf<VideoClip?>(null)
+	private var splitClip by mutableStateOf<VideoClip?>(null)
+	private var splitDurationUs by mutableStateOf<Long?>(null)
+	private var splitPositionFraction by mutableFloatStateOf(0.5f)
+	private var splitPointsUs by mutableStateOf<List<Long>>(emptyList())
+	private var splitLoading by mutableStateOf(false)
+	private var splitFailed by mutableStateOf(false)
 	private var mode by mutableStateOf(EditorMode.MERGE)
 	private var fadeToBlack by mutableStateOf(false)
 	private var normalizeAudio by mutableStateOf(false)
+	private var normalizeTrimAudio by mutableStateOf(false)
 	private var thresholdDb by mutableStateOf(-35f)
 	private var beforeFrames by mutableStateOf("3")
 	private var afterFrames by mutableStateOf("3")
 	private var progress by mutableStateOf<Int?>(null)
 	private var analyzing by mutableStateOf(false)
+	private var trimPreview by mutableStateOf<SilencePreview?>(null)
+	private var previewLoading by mutableStateOf(false)
+	private var previewFailed by mutableStateOf(false)
+	private var silenceAnalysis: SilenceAnalysis? = null
+	private var silenceAnalysisUri: Uri? = null
+	private var previewRequestedUri: Uri? = null
 	private val handler = Handler(Looper.getMainLooper())
 	private val analysisExecutor = Executors.newSingleThreadExecutor()
 	private var analysisTask: Future<*>? = null
+	private var previewAnalysisTask: Future<*>? = null
+	private var previewGeneration = 0
+	private var splitDurationTask: Future<*>? = null
+	private var splitRequestedUri: Uri? = null
+	private var splitGeneration = 0
+	private var splitRanges: List<VideoRange> = emptyList()
+	private var splitExportIndex = 0
+	private var splitExportTimestamp = 0L
 	private var transformer: Transformer? = null
 	private var outputFile: File? = null
 	private var progressRunnable: Runnable? = null
@@ -64,7 +86,17 @@ class MainActivity : ComponentActivity() {
 					if (cursor.moveToFirst()) cursor.getString(0) else null
 				} ?: getString(R.string.video_fallback)
 				val clip = VideoClip(uri, name)
-				if (mode == EditorMode.TRIM) trimClip = clip else clips = clips + clip
+				if (mode == EditorMode.TRIM) {
+					trimClip = clip
+					silenceAnalysis = null
+					silenceAnalysisUri = null
+					requestTrimPreview()
+				} else if (mode == EditorMode.SPLIT) {
+					splitClip = clip
+					splitPointsUs = emptyList()
+					splitPositionFraction = 0.5f
+					requestSplitDuration()
+				} else clips = clips + clip
 			} catch (_: SecurityException) {
 				showMessage(getString(R.string.error_access))
 			}
@@ -80,12 +112,20 @@ class MainActivity : ComponentActivity() {
 		val uris = savedInstanceState?.getStringArrayList("video_uris").orEmpty()
 		val names = savedInstanceState?.getStringArrayList("video_names").orEmpty()
 		clips = uris.mapIndexed { index, uri -> VideoClip(Uri.parse(uri), names.getOrNull(index) ?: getString(R.string.video_fallback)) }
+		splitClip = savedInstanceState?.getString("split_uri")?.let {
+			VideoClip(Uri.parse(it), savedInstanceState.getString("split_name") ?: getString(R.string.video_fallback))
+		}
+		splitPointsUs = savedInstanceState?.getLongArray("split_points")?.toList().orEmpty()
+		splitPositionFraction = savedInstanceState?.getFloat("split_position", 0.5f) ?: 0.5f
 		trimClip = savedInstanceState?.getString("trim_uri")?.let {
 			VideoClip(Uri.parse(it), savedInstanceState.getString("trim_name") ?: getString(R.string.video_fallback))
 		}
-		mode = if (savedInstanceState?.getString("editor_mode") == EditorMode.TRIM.name) EditorMode.TRIM else EditorMode.MERGE
+		mode = savedInstanceState?.getString("editor_mode")?.let { savedMode ->
+			EditorMode.entries.firstOrNull { it.name == savedMode }
+		} ?: EditorMode.MERGE
 		fadeToBlack = savedInstanceState?.getBoolean("fade_to_black") ?: false
 		normalizeAudio = savedInstanceState?.getBoolean("normalize_audio") ?: false
+		normalizeTrimAudio = savedInstanceState?.getBoolean("normalize_trim_audio") ?: false
 		thresholdDb = savedInstanceState?.getFloat("threshold_db", -35f) ?: -35f
 		beforeFrames = savedInstanceState?.getString("before_frames") ?: "3"
 		afterFrames = savedInstanceState?.getString("after_frames") ?: "3"
@@ -93,17 +133,135 @@ class MainActivity : ComponentActivity() {
 		setContent {
 			MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF176B58), secondary = Color(0xFF49655D))) {
 				MergeScreen(
-					clips = clips, trimClip = trimClip, mode = mode, thresholdDb = thresholdDb,
+					clips = clips, trimClip = trimClip, splitClip = splitClip, mode = mode, thresholdDb = thresholdDb,
+					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
+					splitPointsUs = splitPointsUs, splitLoading = splitLoading, splitFailed = splitFailed,
 					fadeToBlack = fadeToBlack, normalizeAudio = normalizeAudio,
+					normalizeTrimAudio = normalizeTrimAudio,
 					beforeFrames = beforeFrames, afterFrames = afterFrames, progress = progress, analyzing = analyzing,
-					onMode = { mode = it }, onThreshold = { thresholdDb = it }, onFadeToBlack = { fadeToBlack = it },
+					silencePreview = trimPreview, previewLoading = previewLoading, previewFailed = previewFailed,
+					onMode = {
+						mode = it
+						if (it == EditorMode.TRIM) requestTrimPreview()
+						if (it == EditorMode.SPLIT) requestSplitDuration()
+					},
+					onThreshold = { thresholdDb = it; updateTrimPreview() }, onFadeToBlack = { fadeToBlack = it },
 					onNormalizeAudio = { normalizeAudio = it },
-					onBeforeFrames = { beforeFrames = it }, onAfterFrames = { afterFrames = it },
+					onNormalizeTrimAudio = { normalizeTrimAudio = it },
+					onBeforeFrames = { beforeFrames = it; updateTrimPreview() },
+					onAfterFrames = { afterFrames = it; updateTrimPreview() },
+					onSplitPosition = { splitPositionFraction = it },
+					onAddSplitPoint = ::addSplitPoint, onRemoveSplitPoint = ::removeSplitPoint,
 					onAdd = ::addVideo, onRemove = ::removeVideo, onMove = ::moveVideo,
 					onExport = ::requestExport, onCancel = ::cancelExport,
 				)
 			}
 		}
+			if (mode == EditorMode.TRIM && trimClip != null) requestTrimPreview()
+			if (mode == EditorMode.SPLIT && splitClip != null) requestSplitDuration()
+		if (mode == EditorMode.SPLIT && splitClip != null) requestSplitDuration()
+	}
+
+	private fun requestSplitDuration() {
+		val clip = splitClip ?: return
+		if (splitLoading && splitRequestedUri == clip.uri) return
+		splitDurationTask?.cancel(true)
+		val generation = ++splitGeneration
+		val uri = clip.uri
+		splitRequestedUri = uri
+		splitDurationUs = null
+		splitLoading = true
+		splitFailed = false
+		splitDurationTask = analysisExecutor.submit {
+			try {
+				val duration = readVideoDurationUs(this, uri)
+				handler.post {
+					if (generation == splitGeneration && splitClip?.uri == uri) {
+						splitDurationUs = duration
+						splitLoading = false
+						splitDurationTask = null
+					}
+				}
+			} catch (exception: Exception) {
+				handler.post {
+					if (generation == splitGeneration && splitClip?.uri == uri) {
+						splitLoading = false
+						splitFailed = exception !is InterruptedException
+						splitDurationTask = null
+					}
+				}
+			}
+		}
+	}
+
+	private fun addSplitPoint() {
+		val duration = splitDurationUs ?: return
+		val point = (duration * splitPositionFraction).toLong()
+		if (point in 1 until duration && point !in splitPointsUs) splitPointsUs = (splitPointsUs + point).sorted()
+	}
+
+	private fun removeSplitPoint(pointUs: Long) {
+		splitPointsUs = splitPointsUs - pointUs
+	}
+
+	private fun requestTrimPreview() {
+		val clip = trimClip ?: return
+		if (beforeFrames.toIntOrNull()?.let { it in 0..3000 } != true || afterFrames.toIntOrNull()?.let { it in 0..3000 } != true) {
+			trimPreview = null
+			previewLoading = false
+			return
+		}
+		if (silenceAnalysisUri == clip.uri && silenceAnalysis != null) {
+			updateTrimPreview()
+			return
+		}
+		if (previewLoading && previewRequestedUri == clip.uri) return
+		previewAnalysisTask?.cancel(true)
+		val generation = ++previewGeneration
+		val uri = clip.uri
+		previewRequestedUri = uri
+		previewLoading = true
+		previewFailed = false
+		trimPreview = null
+		previewAnalysisTask = analysisExecutor.submit {
+			try {
+				val analysis = analyzeSilenceData(this, uri)
+				handler.post {
+					if (generation == previewGeneration && trimClip?.uri == uri) {
+						silenceAnalysis = analysis
+						silenceAnalysisUri = uri
+						previewAnalysisTask = null
+						updateTrimPreview()
+					}
+				}
+			} catch (exception: Exception) {
+				handler.post {
+					if (generation == previewGeneration && trimClip?.uri == uri) {
+						previewAnalysisTask = null
+						previewLoading = false
+						previewFailed = exception !is InterruptedException
+					}
+				}
+			}
+		}
+	}
+
+	private fun updateTrimPreview() {
+		val clip = trimClip ?: return
+		val analysis = silenceAnalysis?.takeIf { silenceAnalysisUri == clip.uri } ?: run {
+			requestTrimPreview()
+			return
+		}
+		val before = beforeFrames.toIntOrNull()?.takeIf { it in 0..3000 }
+		val after = afterFrames.toIntOrNull()?.takeIf { it in 0..3000 }
+		if (before == null || after == null) {
+			trimPreview = null
+			previewLoading = false
+			return
+		}
+		trimPreview = calculateSilencePreview(analysis, thresholdDb, before, after)
+		previewLoading = false
+		previewFailed = false
 	}
 
 	private fun addVideo() {
@@ -129,6 +287,7 @@ class MainActivity : ComponentActivity() {
 	private fun requestExport() {
 		if (mode == EditorMode.MERGE && clips.size < 2) return
 		if (mode == EditorMode.TRIM && (trimClip == null || beforeFrames.toIntOrNull() == null || afterFrames.toIntOrNull() == null)) return
+		if (mode == EditorMode.SPLIT && (splitClip == null || splitDurationUs == null || splitPointsUs.isEmpty())) return
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
 			checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
 		) {
@@ -139,6 +298,10 @@ class MainActivity : ComponentActivity() {
 	}
 
 	private fun startExport() {
+		if (mode == EditorMode.SPLIT) {
+			startSplitExport()
+			return
+		}
 		if (mode == EditorMode.MERGE && clips.size < 2) return
 		val trimVideo = if (mode == EditorMode.TRIM) trimClip ?: return else null
 		val before = if (trimVideo != null) beforeFrames.toIntOrNull()?.takeIf { it in 0..3000 } ?: return else 0
@@ -148,6 +311,13 @@ class MainActivity : ComponentActivity() {
 		cancelled = false
 		val generation = ++exportGeneration
 		progress = 0
+		val cachedSilenceAnalysis = if (trimVideo != null && silenceAnalysisUri == trimVideo.uri) silenceAnalysis else null
+		if (trimVideo != null) {
+			previewGeneration++
+			previewAnalysisTask?.cancel(true)
+			previewAnalysisTask = null
+			previewLoading = false
+		}
 		if (trimVideo != null || fadeToBlack || normalizeAudio) {
 			val threshold = thresholdDb
 			val clipUris = clips.map { it.uri }
@@ -157,9 +327,13 @@ class MainActivity : ComponentActivity() {
 			analysisTask = analysisExecutor.submit {
 				try {
 					val composition = if (trimVideo != null) {
-						val ranges = analyzeSilence(this, trimVideo.uri, threshold, before, after)
-						if (ranges.isEmpty()) throw IOException(getString(R.string.no_audible_audio))
-						createTrimComposition(trimVideo.uri, ranges)
+						val analysis = cachedSilenceAnalysis ?: analyzeSilenceData(this, trimVideo.uri)
+						val preview = calculateSilencePreview(analysis, threshold, before, after)
+						if (preview.retainedRanges.isEmpty()) throw IOException(getString(R.string.no_audible_audio))
+						val audioGain = if (normalizeTrimAudio) {
+							calculateOutputNormalizationGain(analyzeAudioLevel(this, trimVideo.uri, preview.retainedRanges))
+						} else 1f
+						createTrimComposition(trimVideo.uri, preview.retainedRanges, audioGain)
 					} else {
 						val durations = if (shouldFade) clipUris.map { uri ->
 							if (Thread.currentThread().isInterrupted) throw InterruptedException()
@@ -190,6 +364,83 @@ class MainActivity : ComponentActivity() {
 		}
 	}
 
+	private fun startSplitExport() {
+		val clip = splitClip ?: return
+		val duration = splitDurationUs ?: return
+		val ranges = try {
+			calculateSplitRanges(duration, splitPointsUs)
+		} catch (exception: IllegalArgumentException) {
+			showMessage(getString(R.string.export_failed))
+			return
+		}
+		if (ranges.size < 2) return
+		cancelled = false
+		splitRanges = ranges
+		splitExportIndex = 0
+		splitExportTimestamp = System.currentTimeMillis()
+		progress = 0
+		startNextSplitPart(clip, ++exportGeneration)
+	}
+
+	private fun startNextSplitPart(clip: VideoClip, generation: Int) {
+		if (cancelled || generation != exportGeneration) return
+		if (splitExportIndex >= splitRanges.size) {
+			stopProgress()
+			transformer = null
+			outputFile?.delete()
+			outputFile = null
+			progress = null
+			splitClip = null
+			splitDurationUs = null
+			splitPointsUs = emptyList()
+			splitRanges = emptyList()
+			showMessage(getString(R.string.split_complete, splitExportIndex))
+			return
+		}
+		val range = splitRanges[splitExportIndex]
+		val output = File(cacheDir, "split_${splitExportTimestamp}_${splitExportIndex + 1}.mp4")
+		outputFile = output
+		try {
+			val active = Transformer.Builder(this).addListener(object : Transformer.Listener {
+				override fun onCompleted(composition: Composition, result: ExportResult) {
+					if (cancelled || generation != exportGeneration) return
+					stopProgress()
+					transformer = null
+					try {
+						saveVideo(output, "split_${splitExportTimestamp}_part_${splitExportIndex + 1}.mp4")
+						output.delete()
+						outputFile = null
+						splitExportIndex++
+						progress = (splitExportIndex * 100 / splitRanges.size).coerceAtMost(99)
+						startNextSplitPart(clip, generation)
+					} catch (exception: Exception) {
+						exportFailed(exception)
+					}
+				}
+
+				override fun onError(composition: Composition, result: ExportResult, exception: ExportException) {
+					if (!cancelled && generation == exportGeneration) exportFailed(exception)
+				}
+			}).build()
+			transformer = active
+			active.start(createTrimComposition(clip.uri, listOf(range)), output.absolutePath)
+			val runnable = object : Runnable {
+				override fun run() {
+					if (transformer !== active) return
+					val holder = ProgressHolder()
+					if (active.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+						progress = (((splitExportIndex + holder.progress / 100f) / splitRanges.size) * 100).toInt().coerceIn(0, 99)
+					}
+					handler.postDelayed(this, 500)
+				}
+			}
+			progressRunnable = runnable
+			handler.post(runnable)
+		} catch (exception: Exception) {
+			exportFailed(exception)
+		}
+	}
+
 	private fun startTransformer(composition: Composition, output: File, generation: Int) {
 		try {
 			val active = Transformer.Builder(this).addListener(object : Transformer.Listener {
@@ -201,7 +452,12 @@ class MainActivity : ComponentActivity() {
 						val uri = saveVideo(output)
 						output.delete()
 						outputFile = null
-						if (mode == EditorMode.TRIM) trimClip = null else clips = emptyList()
+						if (mode == EditorMode.TRIM) {
+							trimClip = null
+							silenceAnalysis = null
+							silenceAnalysisUri = null
+							trimPreview = null
+						} else clips = emptyList()
 						progress = null
 						openVideo(uri)
 					} catch (exception: Exception) {
@@ -230,9 +486,11 @@ class MainActivity : ComponentActivity() {
 		}
 	}
 
-	private fun saveVideo(source: File): Uri {
+	private fun saveVideo(source: File): Uri = saveVideo(source, "merged_${System.currentTimeMillis()}.mp4")
+
+	private fun saveVideo(source: File, displayName: String): Uri {
 		val values = ContentValues().apply {
-			put(MediaStore.Video.Media.DISPLAY_NAME, "merged_${System.currentTimeMillis()}.mp4")
+			put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
 			put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
 			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
 				put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ClipComposer")
@@ -269,9 +527,11 @@ class MainActivity : ComponentActivity() {
 	}
 
 	private fun cancelExport() {
+		val savedSplitParts = if (mode == EditorMode.SPLIT) splitExportIndex else 0
 		cancelled = true
 		exportGeneration++
 		analysisTask?.cancel(true)
+		previewAnalysisTask?.cancel(true)
 		analysisTask = null
 		analyzing = false
 		stopProgress()
@@ -280,7 +540,8 @@ class MainActivity : ComponentActivity() {
 		outputFile?.delete()
 		outputFile = null
 		progress = null
-		showMessage(getString(R.string.export_cancelled))
+		if (savedSplitParts > 0) showMessage(getString(R.string.split_cancelled, savedSplitParts))
+		else showMessage(getString(R.string.export_cancelled))
 	}
 
 	private fun exportFailed(exception: Exception) {
@@ -299,11 +560,16 @@ class MainActivity : ComponentActivity() {
 		super.onSaveInstanceState(outState)
 		outState.putStringArrayList("video_uris", ArrayList(clips.map { it.uri.toString() }))
 		outState.putStringArrayList("video_names", ArrayList(clips.map { it.name }))
+		outState.putString("split_uri", splitClip?.uri?.toString())
+		outState.putString("split_name", splitClip?.name)
+		outState.putLongArray("split_points", splitPointsUs.toLongArray())
+		outState.putFloat("split_position", splitPositionFraction)
 		outState.putString("trim_uri", trimClip?.uri?.toString())
 		outState.putString("trim_name", trimClip?.name)
 		outState.putString("editor_mode", mode.name)
 		outState.putBoolean("fade_to_black", fadeToBlack)
 		outState.putBoolean("normalize_audio", normalizeAudio)
+		outState.putBoolean("normalize_trim_audio", normalizeTrimAudio)
 		outState.putFloat("threshold_db", thresholdDb)
 		outState.putString("before_frames", beforeFrames)
 		outState.putString("after_frames", afterFrames)
@@ -313,6 +579,7 @@ class MainActivity : ComponentActivity() {
 		cancelled = true
 		exportGeneration++
 		analysisTask?.cancel(true)
+		splitDurationTask?.cancel(true)
 		analysisExecutor.shutdownNow()
 		stopProgress()
 		transformer?.cancel()

@@ -1,6 +1,7 @@
 package be.hcpl.android.videomerge
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SilenceRangesTest {
@@ -45,5 +46,35 @@ class SilenceRangesTest {
         assertEquals(0.5, gains[1].toDouble(), 0.001)
         assertEquals(1f, gains[2])
         assertEquals(1f, gains[3])
+    }
+
+    @Test
+    fun normalizesTrimOutputToTargetWithoutClipping() {
+        assertEquals(2f, calculateOutputNormalizationGain(AudioLevel(0.05, 0.25)), 0.001f)
+        assertEquals(0.98f / 0.9f, calculateOutputNormalizationGain(AudioLevel(0.05, 0.9)), 0.001f)
+        assertEquals(1f, calculateOutputNormalizationGain(null))
+    }
+
+    @Test
+    fun previewShowsRemovedGapsAndQuietPadding() {
+        val windows = (0 until 60).map { index ->
+            val start = index * 20_000L
+            AudioWindow(start, start + 20_000, if (start in 400_000 until 900_000) 0.0 else 0.1)
+        }
+        val analysis = SilenceAnalysis(windows, frames, 1_200_000)
+        val preview = calculateSilencePreview(analysis, -35f, 1, 2)
+        assertEquals(1, preview.gapCount)
+        assertEquals(200_000L, preview.removedDurationUs)
+        assertEquals(300_000L, preview.paddingDurationUs)
+        assertTrue(preview.hasAudibleAudio)
+        assertTrue(preview.samples.isNotEmpty())
+    }
+
+    @Test
+    fun createsSequentialSegmentsFromManualCutPoints() {
+        assertEquals(
+            listOf(VideoRange(0, 2_000_000), VideoRange(2_000_000, 5_000_000), VideoRange(5_000_000, 8_000_000)),
+            calculateSplitRanges(8_000_000, listOf(5_000_000, 2_000_000)),
+        )
     }
 }

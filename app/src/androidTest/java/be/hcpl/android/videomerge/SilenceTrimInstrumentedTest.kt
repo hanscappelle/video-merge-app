@@ -37,6 +37,7 @@ class SilenceTrimInstrumentedTest {
             assertEquals(2, ranges.size)
             assertTrue("Unexpected first cut: ${ranges[0]}", ranges[0].endUs in 1_000_000L..1_350_000L)
             assertTrue("Unexpected second cut: ${ranges[1]}", ranges[1].startUs in 2_650_000L..3_000_000L)
+            val audioGain = calculateOutputNormalizationGain(analyzeAudioLevel(context, Uri.fromFile(input), ranges))
             lateinit var transformer: Transformer
             instrumentation.runOnMainSync {
                 transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
@@ -46,7 +47,7 @@ class SilenceTrimInstrumentedTest {
                         done.countDown()
                     }
                 }).build()
-                transformer.start(createTrimComposition(Uri.fromFile(input), ranges), output.absolutePath)
+                transformer.start(createTrimComposition(Uri.fromFile(input), ranges, audioGain), output.absolutePath)
             }
             if (!done.await(90, TimeUnit.SECONDS)) {
                 instrumentation.runOnMainSync { transformer.cancel() }
@@ -66,6 +67,58 @@ class SilenceTrimInstrumentedTest {
         } finally {
             input.delete()
             output.delete()
+        }
+    }
+
+    @Test
+    fun exportsManualSplitPartsAsSeparateVideos() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val input = File(context.cacheDir, "manual-split-input.mp4")
+        val outputs = listOf(
+            File(context.cacheDir, "manual-split-part-1.mp4"),
+            File(context.cacheDir, "manual-split-part-2.mp4"),
+        )
+        try {
+            instrumentation.context.assets.open("silence-fixture.mp4").use { asset ->
+                input.outputStream().use { asset.copyTo(it) }
+            }
+            val uri = Uri.fromFile(input)
+            val durationUs = readVideoDurationUs(context, uri)
+            val ranges = calculateSplitRanges(durationUs, listOf(durationUs / 2))
+            assertEquals(2, ranges.size)
+            ranges.forEachIndexed { index, range ->
+                val done = CountDownLatch(1)
+                val failure = AtomicReference<ExportException?>()
+                lateinit var transformer: Transformer
+                instrumentation.runOnMainSync {
+                    transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+                        override fun onCompleted(composition: Composition, result: ExportResult) { done.countDown() }
+                        override fun onError(composition: Composition, result: ExportResult, exception: ExportException) {
+                            failure.set(exception)
+                            done.countDown()
+                        }
+                    }).build()
+                    transformer.start(createTrimComposition(uri, listOf(range)), outputs[index].absolutePath)
+                }
+                if (!done.await(90, TimeUnit.SECONDS)) {
+                    instrumentation.runOnMainSync { transformer.cancel() }
+                    throw AssertionError("Manual split part ${index + 1} timed out")
+                }
+                failure.get()?.let { throw AssertionError("Manual split part ${index + 1} failed", it) }
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(outputs[index].absolutePath)
+                    val actualMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+                    val expectedMs = (range.endUs - range.startUs) / 1_000
+                    assertTrue("Unexpected part duration: $actualMs", kotlin.math.abs(actualMs - expectedMs) < 250)
+                } finally {
+                    retriever.release()
+                }
+            }
+        } finally {
+            input.delete()
+            outputs.forEach(File::delete)
         }
     }
 

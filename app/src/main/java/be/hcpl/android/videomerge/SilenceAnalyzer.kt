@@ -12,13 +12,7 @@ import kotlin.math.sqrt
 
 private const val WINDOW_US = 20_000L
 
-internal fun analyzeSilence(
-    context: Context,
-    uri: Uri,
-    thresholdDb: Float,
-    beforeFrames: Int,
-    afterFrames: Int,
-): List<VideoRange> {
+internal fun analyzeSilenceData(context: Context, uri: Uri): SilenceAnalysis {
     val videoExtractor = MediaExtractor()
     val frames = mutableListOf<Long>()
     val durationUs: Long
@@ -139,9 +133,19 @@ internal fun analyzeSilence(
             }
         }
         while (currentWindow * WINDOW_US < durationUs) finishWindow()
-        return calculateKeptRanges(windows, frames, durationUs, thresholdDb, beforeFrames, afterFrames)
+        return SilenceAnalysis(windows, frames, durationUs)
     } finally {
         decoder?.release()
         audioExtractor.release()
     }
 }
+
+internal fun analyzeSilence(
+    context: Context,
+    uri: Uri,
+    thresholdDb: Float,
+    beforeFrames: Int,
+    afterFrames: Int,
+): List<VideoRange> = calculateSilencePreview(
+    analyzeSilenceData(context, uri), thresholdDb, beforeFrames, afterFrames,
+).retainedRanges

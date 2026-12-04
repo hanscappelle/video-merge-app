@@ -70,15 +70,27 @@ internal fun createVideoMergeComposition(
     return Composition.Builder(sequence).build()
 }
 
-internal fun createTrimComposition(uri: Uri, ranges: List<VideoRange>): Composition {
+internal fun createTrimComposition(uri: Uri, ranges: List<VideoRange>, audioGain: Float = 1f): Composition {
     require(ranges.isNotEmpty())
+    require(audioGain.isFinite() && audioGain > 0f)
     val items = ranges.map { range ->
         val clipping = MediaItem.ClippingConfiguration.Builder()
             .setStartPositionMs(range.startUs / 1_000)
             .setEndPositionMs(range.endUs / 1_000)
             .build()
         val item = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
-        EditedMediaItem.Builder(item).build()
+        val builder = EditedMediaItem.Builder(item)
+        if (audioGain != 1f) {
+            builder.setEffects(Effects(listOf(ToInt16PcmAudioProcessor(), PcmGainAudioProcessor(audioGain)), emptyList()))
+        }
+        builder.build()
     }
     return Composition.Builder(EditedMediaItemSequence.Builder(items).build()).build()
+}
+
+internal fun calculateSplitRanges(durationUs: Long, splitPointsUs: List<Long>): List<VideoRange> {
+    require(durationUs > 0)
+    val points = splitPointsUs.distinct().sorted()
+    require(points.all { it in 1 until durationUs })
+    return (listOf(0L) + points + durationUs).zipWithNext { startUs, endUs -> VideoRange(startUs, endUs) }
 }
