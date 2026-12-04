@@ -47,6 +47,7 @@ internal fun MergeScreen(
     trimClip: VideoClip?,
     mode: EditorMode,
     fadeToBlack: Boolean,
+    normalizeAudio: Boolean,
     thresholdDb: Float,
     beforeFrames: String,
     afterFrames: String,
@@ -55,6 +56,7 @@ internal fun MergeScreen(
     onMode: (EditorMode) -> Unit,
     onThreshold: (Float) -> Unit,
     onFadeToBlack: (Boolean) -> Unit,
+    onNormalizeAudio: (Boolean) -> Unit,
     onBeforeFrames: (String) -> Unit,
     onAfterFrames: (String) -> Unit,
     onAdd: () -> Unit,
@@ -153,6 +155,16 @@ internal fun MergeScreen(
                     ) {
                         Checkbox(checked = fadeToBlack, onCheckedChange = null, enabled = !exporting)
                         Text(stringResource(R.string.fade_to_black))
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                            .toggleable(value = normalizeAudio, enabled = !exporting, onValueChange = onNormalizeAudio),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = normalizeAudio, onCheckedChange = null, enabled = !exporting)
+                        Text(stringResource(R.string.normalize_audio))
                     }
                 }
                 if (clips.isEmpty()) {

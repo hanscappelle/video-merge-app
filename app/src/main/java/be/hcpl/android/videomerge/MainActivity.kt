@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
 	private var trimClip by mutableStateOf<VideoClip?>(null)
 	private var mode by mutableStateOf(EditorMode.MERGE)
 	private var fadeToBlack by mutableStateOf(false)
+	private var normalizeAudio by mutableStateOf(false)
 	private var thresholdDb by mutableStateOf(-35f)
 	private var beforeFrames by mutableStateOf("3")
 	private var afterFrames by mutableStateOf("3")
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
 		}
 		mode = if (savedInstanceState?.getString("editor_mode") == EditorMode.TRIM.name) EditorMode.TRIM else EditorMode.MERGE
 		fadeToBlack = savedInstanceState?.getBoolean("fade_to_black") ?: false
+		normalizeAudio = savedInstanceState?.getBoolean("normalize_audio") ?: false
 		thresholdDb = savedInstanceState?.getFloat("threshold_db", -35f) ?: -35f
 		beforeFrames = savedInstanceState?.getString("before_frames") ?: "3"
 		afterFrames = savedInstanceState?.getString("after_frames") ?: "3"
@@ -91,9 +93,11 @@ class MainActivity : ComponentActivity() {
 		setContent {
 			MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF176B58), secondary = Color(0xFF49655D))) {
 				MergeScreen(
-					clips = clips, trimClip = trimClip, mode = mode, thresholdDb = thresholdDb, fadeToBlack = fadeToBlack,
+					clips = clips, trimClip = trimClip, mode = mode, thresholdDb = thresholdDb,
+					fadeToBlack = fadeToBlack, normalizeAudio = normalizeAudio,
 					beforeFrames = beforeFrames, afterFrames = afterFrames, progress = progress, analyzing = analyzing,
 					onMode = { mode = it }, onThreshold = { thresholdDb = it }, onFadeToBlack = { fadeToBlack = it },
+					onNormalizeAudio = { normalizeAudio = it },
 					onBeforeFrames = { beforeFrames = it }, onAfterFrames = { afterFrames = it },
 					onAdd = ::addVideo, onRemove = ::removeVideo, onMove = ::moveVideo,
 					onExport = ::requestExport, onCancel = ::cancelExport,
@@ -144,9 +148,11 @@ class MainActivity : ComponentActivity() {
 		cancelled = false
 		val generation = ++exportGeneration
 		progress = 0
-		if (trimVideo != null || fadeToBlack) {
+		if (trimVideo != null || fadeToBlack || normalizeAudio) {
 			val threshold = thresholdDb
 			val clipUris = clips.map { it.uri }
+			val shouldFade = fadeToBlack
+			val shouldNormalize = normalizeAudio
 			analyzing = true
 			analysisTask = analysisExecutor.submit {
 				try {
@@ -155,11 +161,14 @@ class MainActivity : ComponentActivity() {
 						if (ranges.isEmpty()) throw IOException(getString(R.string.no_audible_audio))
 						createTrimComposition(trimVideo.uri, ranges)
 					} else {
-						val durations = clipUris.map { uri ->
+						val durations = if (shouldFade) clipUris.map { uri ->
 							if (Thread.currentThread().isInterrupted) throw InterruptedException()
 							readVideoDurationUs(this, uri)
-						}
-						createVideoMergeComposition(clipUris, durations)
+						} else null
+						val gains = if (shouldNormalize) {
+							calculateAudioNormalizationGains(clipUris.map { uri -> analyzeAudioLevel(this, uri) })
+						} else null
+						createVideoMergeComposition(clipUris, durations, gains)
 					}
 					handler.post {
 						if (!cancelled && generation == exportGeneration) {
@@ -294,6 +303,7 @@ class MainActivity : ComponentActivity() {
 		outState.putString("trim_name", trimClip?.name)
 		outState.putString("editor_mode", mode.name)
 		outState.putBoolean("fade_to_black", fadeToBlack)
+		outState.putBoolean("normalize_audio", normalizeAudio)
 		outState.putFloat("threshold_db", thresholdDb)
 		outState.putString("before_frames", beforeFrames)
 		outState.putString("after_frames", afterFrames)

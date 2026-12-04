@@ -35,4 +35,15 @@ class SilenceRangesTest {
             calculateKeptRanges(windows, variableFrames, 1_200_000, -35f, 1, 1),
         )
     }
+
+    @Test
+    fun normalizesClipRmsWithPeakHeadroomAndLeavesSilentClipsAlone() {
+        val gains = calculateAudioNormalizationGains(
+            listOf(AudioLevel(0.1, 0.8), AudioLevel(0.4, 0.4), AudioLevel(0.0, 0.0), null),
+        )
+        assertEquals(0.98 / 0.8, gains[0].toDouble(), 0.001)
+        assertEquals(0.5, gains[1].toDouble(), 0.001)
+        assertEquals(1f, gains[2])
+        assertEquals(1f, gains[3])
+    }
 }

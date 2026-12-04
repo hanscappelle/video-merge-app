@@ -38,9 +38,14 @@ internal class FadeToBlack(private val startUs: Long, private val durationUs: Lo
     }
 }
 
-internal fun createVideoMergeComposition(uris: List<Uri>, fadeDurationsUs: List<Long>? = null): Composition {
+internal fun createVideoMergeComposition(
+    uris: List<Uri>,
+    fadeDurationsUs: List<Long>? = null,
+    audioGains: List<Float>? = null,
+): Composition {
     require(uris.size >= 2)
     require(fadeDurationsUs == null || (fadeDurationsUs.size == uris.size && fadeDurationsUs.all { it > 0 }))
+    require(audioGains == null || (audioGains.size == uris.size && audioGains.all { it.isFinite() && it > 0f }))
     var clipStartUs = 0L
     val items = uris.mapIndexed { index, uri ->
         val mixer = ChannelMixingAudioProcessor().apply {
@@ -52,8 +57,13 @@ internal fun createVideoMergeComposition(uris: List<Uri>, fadeDurationsUs: List<
             FadeToBlack(clipStartUs, fadeDurationsUs[index], fadeIn = index > 0, fadeOut = index < uris.lastIndex)
         )
         if (fadeDurationsUs != null) clipStartUs = Math.addExact(clipStartUs, fadeDurationsUs[index])
+        val audioProcessors = buildList {
+            add(ToInt16PcmAudioProcessor())
+            add(mixer)
+            audioGains?.get(index)?.takeIf { it != 1f }?.let { add(PcmGainAudioProcessor(it)) }
+        }
         EditedMediaItem.Builder(MediaItem.fromUri(uri))
-            .setEffects(Effects(listOf(ToInt16PcmAudioProcessor(), mixer), effects))
+            .setEffects(Effects(audioProcessors, effects))
             .build()
     }
     val sequence = EditedMediaItemSequence.Builder(items).experimentalSetForceAudioTrack(true).build()

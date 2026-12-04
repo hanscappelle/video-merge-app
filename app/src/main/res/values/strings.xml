@@ -15,6 +15,7 @@
     <string name="analyzing_audio">Analyzing audio</string>
     <string name="preparing_videos">Preparing videos</string>
     <string name="fade_to_black">Fade to black between clips</string>
+    <string name="normalize_audio">Normalize audio levels between clips</string>
     <string name="no_audible_audio">No audio exceeds the selected silence threshold.</string>
     <string name="cancel">Cancel</string>
     <string name="move_up">Move video up</string>
