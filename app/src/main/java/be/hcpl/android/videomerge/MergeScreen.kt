@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -147,18 +149,33 @@ internal fun MergeScreen(
                                         .padding(horizontal = 4.dp, vertical = 8.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(
-                                        stringResource(when (option) {
-                                            EditorMode.MERGE -> R.string.merge
-                                            EditorMode.TRIM -> R.string.trim_silence
-                                            EditorMode.SPLIT -> R.string.split_video
-                                            EditorMode.MIX_AUDIO -> R.string.mix_audio
-                                            EditorMode.COMPRESS -> R.string.compress_video
-                                        }),
-                                        textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    val color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(
+                                            painter = painterResource(when (option) {
+                                                EditorMode.MERGE -> R.drawable.ic_tool_merge
+                                                EditorMode.TRIM -> R.drawable.ic_tool_trim_silence
+                                                EditorMode.SPLIT -> R.drawable.ic_tool_split
+                                                EditorMode.MIX_AUDIO -> R.drawable.ic_tool_mix_audio
+                                                EditorMode.COMPRESS -> R.drawable.ic_tool_reduce_size
+                                            }),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                            tint = color,
+                                        )
+                                        Text(
+                                            stringResource(when (option) {
+                                                EditorMode.MERGE -> R.string.merge
+                                                EditorMode.TRIM -> R.string.trim_silence
+                                                EditorMode.SPLIT -> R.string.split_video
+                                                EditorMode.MIX_AUDIO -> R.string.mix_audio
+                                                EditorMode.COMPRESS -> R.string.compress_video
+                                            }),
+                                            textAlign = TextAlign.Center,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = color,
+                                        )
+                                    }
                                 }
                             }
                         }
