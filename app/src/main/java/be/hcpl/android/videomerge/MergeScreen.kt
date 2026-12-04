@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -36,10 +37,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -47,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +62,9 @@ internal fun MergeScreen(
     mixDestination: VideoClip?,
     mixSource: VideoClip?,
     mixSourceLevel: Float,
+    compressionClip: VideoClip?,
+    compressionResolution: CompressionResolution,
+    compressionBitrate: CompressionBitrate,
     mode: EditorMode,
     splitDurationUs: Long?,
     splitPositionFraction: Float,
@@ -89,6 +95,8 @@ internal fun MergeScreen(
     onChooseMixDestination: () -> Unit,
     onChooseMixSource: () -> Unit,
     onMixSourceLevel: (Float) -> Unit,
+    onCompressionResolution: (CompressionResolution) -> Unit,
+    onCompressionBitrate: (CompressionBitrate) -> Unit,
     onAdd: () -> Unit,
     onRemove: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
@@ -103,6 +111,7 @@ internal fun MergeScreen(
         EditorMode.TRIM -> trimClip != null && beforeValid && afterValid
         EditorMode.SPLIT -> splitClip != null && splitDurationUs != null && splitPointsUs.isNotEmpty()
         EditorMode.MIX_AUDIO -> mixDestination != null && mixSource != null
+        EditorMode.COMPRESS -> compressionClip != null
     }
     val selectedSplitPointUs = splitDurationUs?.let { (it * splitPositionFraction).toLong() }
     val canAddSplitPoint = splitDurationUs?.let { duration ->
@@ -112,7 +121,7 @@ internal fun MergeScreen(
         topBar = {
             Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 20.dp)) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
-                TabRow(selectedTabIndex = mode.ordinal) {
+                ScrollableTabRow(selectedTabIndex = mode.ordinal, edgePadding = 0.dp) {
                     EditorMode.entries.forEach { option ->
                         Tab(
                             selected = mode == option,
@@ -126,6 +135,7 @@ internal fun MergeScreen(
                                             EditorMode.TRIM -> R.string.trim_silence
                                             EditorMode.SPLIT -> R.string.split_video
                                             EditorMode.MIX_AUDIO -> R.string.mix_audio
+                                            EditorMode.COMPRESS -> R.string.compress_video
                                         },
                                     ),
                                 )
@@ -171,6 +181,7 @@ internal fun MergeScreen(
                                     EditorMode.TRIM -> R.string.trim
                                     EditorMode.SPLIT -> R.string.split_video
                                     EditorMode.MIX_AUDIO -> R.string.mix_audio
+                                    EditorMode.COMPRESS -> R.string.compress_video
                                 },
                             ),
                         )
@@ -277,6 +288,43 @@ internal fun MergeScreen(
                         }
                     }
                 }
+            } else if (mode == EditorMode.COMPRESS) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 16.dp)) {
+                        if (compressionClip != null) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                VideoPreview(compressionClip.uri) { duration ->
+                                    Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                                        Text(compressionClip.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(duration ?: "--:--", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(stringResource(R.string.empty))
+                        }
+                        Text(stringResource(R.string.compression_resolution), style = MaterialTheme.typography.titleSmall)
+                        CompressionResolution.entries.forEach { option ->
+                            val label = when (option) {
+                                CompressionResolution.ORIGINAL -> stringResource(R.string.compression_original)
+                                CompressionResolution.P1080 -> stringResource(R.string.compression_short_edge, 1080)
+                                CompressionResolution.P720 -> stringResource(R.string.compression_short_edge, 720)
+                                CompressionResolution.P480 -> stringResource(R.string.compression_short_edge, 480)
+                            }
+                            CompressionOption(label, compressionResolution == option, !exporting) { onCompressionResolution(option) }
+                        }
+                        Text(stringResource(R.string.compression_bitrate), style = MaterialTheme.typography.titleSmall)
+                        CompressionBitrate.entries.forEach { option ->
+                            val label = stringResource(when (option) {
+                                CompressionBitrate.HIGH_COMPRESSION -> R.string.compression_bitrate_high
+                                CompressionBitrate.MEDIUM -> R.string.compression_bitrate_medium
+                                CompressionBitrate.LOW_COMPRESSION -> R.string.compression_bitrate_low
+                            })
+                            CompressionOption(label, compressionBitrate == option, !exporting) { onCompressionBitrate(option) }
+                        }
+                        Text(stringResource(R.string.compression_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             } else if (mode == EditorMode.MIX_AUDIO) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.padding(vertical = 24.dp)) {
@@ -351,6 +399,18 @@ internal fun MergeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompressionOption(label: String, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Text(label)
     }
 }
 

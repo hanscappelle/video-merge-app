@@ -36,7 +36,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 internal data class VideoClip(val uri: Uri, val name: String)
-internal enum class EditorMode { MERGE, TRIM, SPLIT, MIX_AUDIO }
+internal enum class EditorMode { MERGE, TRIM, SPLIT, MIX_AUDIO, COMPRESS }
 
 class MainActivity : ComponentActivity() {
 	private var clips by mutableStateOf<List<VideoClip>>(emptyList())
@@ -44,6 +44,9 @@ class MainActivity : ComponentActivity() {
 	private var splitClip by mutableStateOf<VideoClip?>(null)
 	private var mixDestination by mutableStateOf<VideoClip?>(null)
 	private var mixSource by mutableStateOf<VideoClip?>(null)
+	private var compressionClip by mutableStateOf<VideoClip?>(null)
+	private var compressionResolution by mutableStateOf(CompressionResolution.P720)
+	private var compressionBitrate by mutableStateOf(CompressionBitrate.MEDIUM)
 	private var mixSourceLevel by mutableFloatStateOf(0.5f)
 	private var selectingMixSource = false
 	private var splitDurationUs by mutableStateOf<Long?>(null)
@@ -102,6 +105,8 @@ class MainActivity : ComponentActivity() {
 					requestSplitDuration()
 				} else if (mode == EditorMode.MIX_AUDIO) {
 					if (selectingMixSource) mixSource = clip else mixDestination = clip
+				} else if (mode == EditorMode.COMPRESS) {
+					compressionClip = clip
 				} else clips = clips + clip
 			} catch (_: SecurityException) {
 				showMessage(getString(R.string.error_access))
@@ -127,6 +132,15 @@ class MainActivity : ComponentActivity() {
 		mixSource = savedInstanceState?.getString("mix_source_uri")?.let {
 			VideoClip(Uri.parse(it), savedInstanceState.getString("mix_source_name") ?: getString(R.string.video_fallback))
 		}
+		compressionClip = savedInstanceState?.getString("compression_uri")?.let {
+			VideoClip(Uri.parse(it), savedInstanceState.getString("compression_name") ?: getString(R.string.video_fallback))
+		}
+		compressionResolution = savedInstanceState?.getString("compression_resolution")?.let { saved ->
+			CompressionResolution.entries.firstOrNull { it.name == saved }
+		} ?: CompressionResolution.P720
+		compressionBitrate = savedInstanceState?.getString("compression_bitrate")?.let { saved ->
+			CompressionBitrate.entries.firstOrNull { it.name == saved }
+		} ?: CompressionBitrate.MEDIUM
 		mixSourceLevel = savedInstanceState?.getFloat("mix_source_level", 0.5f) ?: 0.5f
 		splitPointsUs = savedInstanceState?.getLongArray("split_points")?.toList().orEmpty()
 		splitPositionFraction = savedInstanceState?.getFloat("split_position", 0.5f) ?: 0.5f
@@ -148,6 +162,8 @@ class MainActivity : ComponentActivity() {
 				MergeScreen(
 					clips = clips, trimClip = trimClip, splitClip = splitClip,
 					mixDestination = mixDestination, mixSource = mixSource, mode = mode, thresholdDb = thresholdDb,
+					compressionClip = compressionClip, compressionResolution = compressionResolution,
+					compressionBitrate = compressionBitrate,
 					mixSourceLevel = mixSourceLevel,
 					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
 					splitPointsUs = splitPointsUs, splitLoading = splitLoading, splitFailed = splitFailed,
@@ -169,6 +185,8 @@ class MainActivity : ComponentActivity() {
 					onAddSplitPoint = ::addSplitPoint, onRemoveSplitPoint = ::removeSplitPoint,
 					onChooseMixDestination = ::chooseMixDestination, onChooseMixSource = ::chooseMixSource,
 					onMixSourceLevel = { mixSourceLevel = it },
+					onCompressionResolution = { compressionResolution = it },
+					onCompressionBitrate = { compressionBitrate = it },
 					onAdd = ::addVideo, onRemove = ::removeVideo, onMove = ::moveVideo,
 					onExport = ::requestExport, onCancel = ::cancelExport,
 				)
@@ -315,6 +333,7 @@ class MainActivity : ComponentActivity() {
 		if (mode == EditorMode.TRIM && (trimClip == null || beforeFrames.toIntOrNull() == null || afterFrames.toIntOrNull() == null)) return
 		if (mode == EditorMode.SPLIT && (splitClip == null || splitDurationUs == null || splitPointsUs.isEmpty())) return
 		if (mode == EditorMode.MIX_AUDIO && (mixDestination == null || mixSource == null)) return
+		if (mode == EditorMode.COMPRESS && compressionClip == null) return
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
 			checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
 		) {
@@ -325,6 +344,20 @@ class MainActivity : ComponentActivity() {
 	}
 
 	private fun startExport() {
+		if (mode == EditorMode.COMPRESS) {
+			val clip = compressionClip ?: return
+			val output = File(cacheDir, "compressed_${System.currentTimeMillis()}.mp4")
+			outputFile = output
+			cancelled = false
+			val generation = ++exportGeneration
+			progress = 0
+			try {
+				startTransformer(createCompressionComposition(clip.uri, compressionResolution), output, generation, compressionBitrate)
+			} catch (exception: Exception) {
+				exportFailed(exception)
+			}
+			return
+		}
 		if (mode == EditorMode.MIX_AUDIO) {
 			startAudioMixExport()
 			return
@@ -502,17 +535,24 @@ class MainActivity : ComponentActivity() {
 		}
 	}
 
-	private fun startTransformer(composition: Composition, output: File, generation: Int) {
+	private fun startTransformer(composition: Composition, output: File, generation: Int, compression: CompressionBitrate? = null) {
 		try {
-			val active = Transformer.Builder(this).addListener(object : Transformer.Listener {
+			val builder = Transformer.Builder(this)
+			if (compression != null) {
+				builder.setVideoMimeType(COMPRESSION_VIDEO_MIME_TYPE)
+					.setEncoderFactory(compressionEncoderFactory(this, compression))
+			}
+			val active = builder.addListener(object : Transformer.Listener {
 				override fun onCompleted(composition: Composition, result: ExportResult) {
 					if (cancelled || generation != exportGeneration) return
 					stopProgress()
 					transformer = null
 					try {
-						val uri = if (mode == EditorMode.MIX_AUDIO) {
-							saveVideo(output, "audio_mix_${System.currentTimeMillis()}.mp4")
-						} else saveVideo(output)
+						val uri = when (mode) {
+							EditorMode.MIX_AUDIO -> saveVideo(output, "audio_mix_${System.currentTimeMillis()}.mp4")
+							EditorMode.COMPRESS -> saveVideo(output, "compressed_${System.currentTimeMillis()}.mp4")
+							else -> saveVideo(output)
+						}
 						output.delete()
 						outputFile = null
 						when (mode) {
@@ -526,6 +566,7 @@ class MainActivity : ComponentActivity() {
 								mixDestination = null
 								mixSource = null
 							}
+							EditorMode.COMPRESS -> compressionClip = null
 							EditorMode.MERGE, EditorMode.SPLIT -> clips = emptyList()
 						}
 						progress = null
@@ -636,6 +677,10 @@ class MainActivity : ComponentActivity() {
 		outState.putString("mix_destination_name", mixDestination?.name)
 		outState.putString("mix_source_uri", mixSource?.uri?.toString())
 		outState.putString("mix_source_name", mixSource?.name)
+		outState.putString("compression_uri", compressionClip?.uri?.toString())
+		outState.putString("compression_name", compressionClip?.name)
+		outState.putString("compression_resolution", compressionResolution.name)
+		outState.putString("compression_bitrate", compressionBitrate.name)
 		outState.putFloat("mix_source_level", mixSourceLevel)
 		outState.putLongArray("split_points", splitPointsUs.toLongArray())
 		outState.putFloat("split_position", splitPositionFraction)

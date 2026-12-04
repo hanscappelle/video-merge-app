@@ -9,6 +9,15 @@
     <string name="trim">Trim</string>
     <string name="split_video">Split video</string>
     <string name="mix_audio">Mix audio</string>
+    <string name="compress_video">Reduce size</string>
+    <string name="compression_resolution">Maximum resolution</string>
+    <string name="compression_original">Original resolution</string>
+    <string name="compression_short_edge">%1$d pixels on the shorter edge</string>
+    <string name="compression_bitrate">Video bitrate</string>
+    <string name="compression_bitrate_high">Higher compression · 1 Mbps</string>
+    <string name="compression_bitrate_medium">Medium compression · 2.5 Mbps</string>
+    <string name="compression_bitrate_low">Lower compression · 5 Mbps</string>
+    <string name="compression_note">Lower resolution or bitrate usually makes a smaller file but reduces quality. Small or already compressed videos may become larger. Audio is retained.</string>
     <string name="mix_destination">Destination video</string>
     <string name="mix_source">Audio source video</string>
     <string name="choose_mix_video">Choose video</string>

@@ -12,6 +12,8 @@ Split a video by adding manual cut points. Each resulting segment is saved as a 
 
 Mix audio by choosing a destination video and a source video. The destination picture and original audio are retained, and the source audio is blended over it with an adjustable balance. The mixed result is saved as a new MP4.
 
+Reduce the size of one video by choosing a maximum resolution and a video bitrate. The resolution limit applies to the shorter edge, preserves the aspect ratio, and does not upscale smaller videos. The video is re-encoded as H.264 with its audio retained and saved as a new MP4 in Movies/ClipComposer. Lower bitrates trade quality for size; the resulting file is not guaranteed to be smaller than an already compressed source. Device encoder capabilities may limit the available settings.
+
 Build with `./gradlew :app:assembleDebug`. Android SDK 36 and Java 17 are required.
 
 ## Upcoming Ideas
