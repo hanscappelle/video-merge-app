@@ -1,0 +1,74 @@
+package be.hcpl.android.videomerge
+
+import android.net.Uri
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
+import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.common.audio.ToInt16PcmAudioProcessor
+import androidx.media3.effect.RgbMatrix
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
+import java.io.IOException
+
+internal fun readVideoDurationUs(context: Context, uri: Uri): Long {
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(context, uri)
+        val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            ?: throw IOException("Could not read video duration.")
+        if (duration <= 0 || duration > Long.MAX_VALUE / 1_000) throw IOException("Invalid video duration.")
+        return duration * 1_000
+    } finally {
+        retriever.release()
+    }
+}
+
+internal class FadeToBlack(private val startUs: Long, private val durationUs: Long, private val fadeIn: Boolean, private val fadeOut: Boolean) : RgbMatrix {
+    override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray {
+        val fadeDuration = minOf(500_000L, durationUs / 2).coerceAtLeast(1L)
+        val clipTimeUs = presentationTimeUs - startUs
+        val start = if (fadeIn) (clipTimeUs.toFloat() / fadeDuration).coerceIn(0f, 1f) else 1f
+        val end = if (fadeOut) ((durationUs - clipTimeUs).toFloat() / fadeDuration).coerceIn(0f, 1f) else 1f
+        val brightness = minOf(start, end)
+        return floatArrayOf(brightness, 0f, 0f, 0f, 0f, brightness, 0f, 0f, 0f, 0f, brightness, 0f, 0f, 0f, 0f, 1f)
+    }
+}
+
+internal fun createVideoMergeComposition(uris: List<Uri>, fadeDurationsUs: List<Long>? = null): Composition {
+    require(uris.size >= 2)
+    require(fadeDurationsUs == null || (fadeDurationsUs.size == uris.size && fadeDurationsUs.all { it > 0 }))
+    var clipStartUs = 0L
+    val items = uris.mapIndexed { index, uri ->
+        val mixer = ChannelMixingAudioProcessor().apply {
+            for (channels in 1..6) {
+                putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(channels, 2))
+            }
+        }
+        val effects = if (fadeDurationsUs == null) emptyList() else listOf(
+            FadeToBlack(clipStartUs, fadeDurationsUs[index], fadeIn = index > 0, fadeOut = index < uris.lastIndex)
+        )
+        if (fadeDurationsUs != null) clipStartUs = Math.addExact(clipStartUs, fadeDurationsUs[index])
+        EditedMediaItem.Builder(MediaItem.fromUri(uri))
+            .setEffects(Effects(listOf(ToInt16PcmAudioProcessor(), mixer), effects))
+            .build()
+    }
+    val sequence = EditedMediaItemSequence.Builder(items).experimentalSetForceAudioTrack(true).build()
+    return Composition.Builder(sequence).build()
+}
+
+internal fun createTrimComposition(uri: Uri, ranges: List<VideoRange>): Composition {
+    require(ranges.isNotEmpty())
+    val items = ranges.map { range ->
+        val clipping = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(range.startUs / 1_000)
+            .setEndPositionMs(range.endUs / 1_000)
+            .build()
+        val item = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
+        EditedMediaItem.Builder(item).build()
+    }
+    return Composition.Builder(EditedMediaItemSequence.Builder(items).build()).build()
+}

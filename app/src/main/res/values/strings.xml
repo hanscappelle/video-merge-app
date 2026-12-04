@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Clip Composer</string>
+    <string name="clip_count">%1$d videos</string>
+    <string name="empty">No videos selected</string>
+    <string name="video_fallback">Video</string>
+    <string name="add_video">Add video</string>
+    <string name="merge">Merge</string>
+    <string name="trim_silence">Trim silence</string>
+    <string name="trim">Trim</string>
+    <string name="choose_video">Choose video</string>
+    <string name="threshold_value">Silence threshold: %1$d dBFS</string>
+    <string name="frames_before">Frames before</string>
+    <string name="frames_after">Frames after</string>
+    <string name="minimum_silence">Minimum silence: 0.3 seconds</string>
+    <string name="analyzing_audio">Analyzing audio</string>
+    <string name="preparing_videos">Preparing videos</string>
+    <string name="fade_to_black">Fade to black between clips</string>
+    <string name="no_audible_audio">No audio exceeds the selected silence threshold.</string>
+    <string name="cancel">Cancel</string>
+    <string name="move_up">Move video up</string>
+    <string name="move_down">Move video down</string>
+    <string name="remove">Remove video</string>
+    <string name="export_progress">Exporting: %1$d%%</string>
+    <string name="export_cancelled">Export cancelled.</string>
+    <string name="export_failed">Could not export video.</string>
+    <string name="error_access">Could not access the selected video.</string>
+    <string name="error_permission">Storage permission is required to save the video.</string>
+    <string name="error_picker">No app is available to choose a video.</string>
+    <string name="saved_no_player">Video saved, but no app is available to play it.</string>
+</resources>
