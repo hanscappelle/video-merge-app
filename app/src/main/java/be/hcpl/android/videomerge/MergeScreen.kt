@@ -77,6 +77,10 @@ internal fun MergeScreen(
     compressionClip: VideoClip?,
     compressionResolution: CompressionResolution,
     compressionBitrate: CompressionBitrate,
+    textClip: VideoClip?,
+    overlayText: String,
+    textFullDuration: Boolean,
+    textSeconds: String,
     mode: EditorMode,
     splitDurationUs: Long?,
     splitPositionFraction: Float,
@@ -109,6 +113,9 @@ internal fun MergeScreen(
     onMixSourceLevel: (Float) -> Unit,
     onCompressionResolution: (CompressionResolution) -> Unit,
     onCompressionBitrate: (CompressionBitrate) -> Unit,
+    onOverlayText: (String) -> Unit,
+    onTextFullDuration: (Boolean) -> Unit,
+    onTextSeconds: (String) -> Unit,
     onAdd: () -> Unit,
     onRemove: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
@@ -124,6 +131,7 @@ internal fun MergeScreen(
         EditorMode.SPLIT -> splitClip != null && splitDurationUs != null && splitPointsUs.isNotEmpty()
         EditorMode.MIX_AUDIO -> mixDestination != null && mixSource != null
         EditorMode.COMPRESS -> compressionClip != null
+        EditorMode.TEXT -> textClip != null && overlayText.isNotBlank() && (textFullDuration || parseOverlayDurationUs(textSeconds) != null)
     }
     val selectedSplitPointUs = splitDurationUs?.let { (it * splitPositionFraction).toLong() }
     val canAddSplitPoint = splitDurationUs?.let { duration ->
@@ -158,6 +166,7 @@ internal fun MergeScreen(
                                                 EditorMode.SPLIT -> R.drawable.ic_tool_split
                                                 EditorMode.MIX_AUDIO -> R.drawable.ic_tool_mix_audio
                                                 EditorMode.COMPRESS -> R.drawable.ic_tool_reduce_size
+                                                EditorMode.TEXT -> R.drawable.ic_tool_text
                                             }),
                                             contentDescription = null,
                                             modifier = Modifier.size(20.dp),
@@ -170,6 +179,7 @@ internal fun MergeScreen(
                                                 EditorMode.SPLIT -> R.string.split_video
                                                 EditorMode.MIX_AUDIO -> R.string.mix_audio
                                                 EditorMode.COMPRESS -> R.string.compress_video
+                                                EditorMode.TEXT -> R.string.add_text
                                             }),
                                             textAlign = TextAlign.Center,
                                             style = MaterialTheme.typography.labelLarge,
@@ -220,6 +230,7 @@ internal fun MergeScreen(
                                     EditorMode.SPLIT -> R.string.split_video
                                     EditorMode.MIX_AUDIO -> R.string.mix_audio
                                     EditorMode.COMPRESS -> R.string.compress_video
+                                    EditorMode.TEXT -> R.string.add_text
                                 },
                             ),
                         )
@@ -242,6 +253,7 @@ internal fun MergeScreen(
                             EditorMode.SPLIT -> R.string.split_info
                             EditorMode.MIX_AUDIO -> R.string.mix_info
                             EditorMode.COMPRESS -> R.string.compress_info
+                            EditorMode.TEXT -> R.string.text_info
                         }),
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodyMedium,
@@ -249,7 +261,48 @@ internal fun MergeScreen(
                     )
                 }
             }
-            if (mode == EditorMode.TRIM) {
+            if (mode == EditorMode.TEXT) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 16.dp)) {
+                        if (textClip != null) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                VideoPreview(textClip.uri) { duration ->
+                                    Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                                        Text(textClip.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(duration ?: "--:--", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(stringResource(R.string.empty))
+                        }
+                        OutlinedTextField(
+                            value = overlayText,
+                            onValueChange = { if (it.length <= MAX_OVERLAY_TEXT_LENGTH && '\n' !in it && '\r' !in it) onOverlayText(it) },
+                            label = { Text(stringResource(R.string.text_input)) },
+                            supportingText = { Text(stringResource(R.string.text_character_count, overlayText.length, MAX_OVERLAY_TEXT_LENGTH)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !exporting,
+                            singleLine = true,
+                        )
+                        Text(stringResource(R.string.text_duration), style = MaterialTheme.typography.titleSmall)
+                        CompressionOption(stringResource(R.string.text_full_duration), textFullDuration, !exporting) { onTextFullDuration(true) }
+                        CompressionOption(stringResource(R.string.text_timed_duration), !textFullDuration, !exporting) { onTextFullDuration(false) }
+                        if (!textFullDuration) {
+                            OutlinedTextField(
+                                value = textSeconds,
+                                onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) onTextSeconds(it) },
+                                label = { Text(stringResource(R.string.text_seconds)) },
+                                supportingText = { Text(stringResource(R.string.text_seconds_help)) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                enabled = !exporting,
+                                isError = parseOverlayDurationUs(textSeconds) == null,
+                            )
+                        }
+                    }
+                }
+            } else if (mode == EditorMode.TRIM) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 16.dp)) {
                         if (trimClip != null) {

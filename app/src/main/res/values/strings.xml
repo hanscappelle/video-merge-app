@@ -11,6 +11,15 @@
     <string name="split_video">Split video</string>
     <string name="mix_audio">Mix audio</string>
     <string name="compress_video">Reduce size</string>
+    <string name="add_text">Add text</string>
+    <string name="text_info">Add centered white text to one video for its full duration or for a number of seconds from the start. The original audio is retained.</string>
+    <string name="text_input">Text</string>
+    <string name="text_character_count">%1$d / %2$d characters</string>
+    <string name="text_duration">Text duration</string>
+    <string name="text_full_duration">Entire video</string>
+    <string name="text_timed_duration">Seconds from the start</string>
+    <string name="text_seconds">Seconds</string>
+    <string name="text_seconds_help">Enter a whole number from 1 to 86400. If longer than the video, text remains until the end.</string>
     <string name="merge_info">Add at least two videos and use the arrows to arrange them. Optionally fade through black or normalize audio levels. The clips are saved as one video.</string>
     <string name="trim_info">Choose a video with audio to remove quiet gaps. Adjust the silence threshold and frames kept around each cut; gaps under 0.3 seconds are kept. Audio above the threshold is required.</string>
     <string name="split_info">Choose a video, move the slider, and add one or more cut points. Each segment is saved as a separate video.</string>

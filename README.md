@@ -14,6 +14,8 @@ Split a video by adding manual cut points. Each resulting segment is saved as a 
 
 Mix audio by choosing a destination video and a source video. The destination picture and original audio are retained, and the source audio is blended over it with an adjustable balance. The mixed result is saved as a new MP4.
 
+Add centered white text to one video for the entire clip or for a chosen number of whole seconds from the start. Text automatically wraps and scales to fit, and the original audio is retained. The result is saved as a new MP4.
+
 Reduce the size of one video by choosing a maximum resolution and a compression level. The resolution limit applies to the shorter edge, preserves the aspect ratio, and does not upscale smaller videos. The video is re-encoded as H.264 with its audio retained and saved as a new MP4 in Movies/ClipComposer. Stronger compression trades quality for size; the resulting file is not guaranteed to be smaller than an already compressed source. Device encoder capabilities may limit the available settings.
 
 The size-reduction screen shows the original file size when available and estimated sizes for the selected resolution and each compression level. The target video bitrate scales with the square of the output's shorter edge, relative to 1, 2.5, or 5 Mbps at 720 pixels, bounded to 0.25–20 Mbps. Limits above the source resolution do not upscale or change the estimate. Estimates use duration and the requested video bitrate, plus the source audio bitrate when known; otherwise they exclude audio. They exclude container overhead and actual output can differ.
@@ -24,3 +26,20 @@ Build with `./gradlew :app:assembleDebug`. Android SDK 36 and Java 17 are requir
 
 - Explore video trimming on a timeline.
 - Check whether a clip's sound level can be displayed in the clip overview.
+- Crop, rotate, and change aspect ratio for portrait, square, and landscape videos.
+- Add audio controls for muting, volume adjustment, and fades.
+- Add more text styles and manually entered subtitles.
+- Adjust video playback speed.
+- Compare the actual exported file size with the original and the estimate.
+- Explore automatic captions and background removal, considering model size, processing time, and privacy.
+
+## Inspiration from Other Editors
+
+Other video editors offer features that could inform future development:
+
+- [Adobe Premiere on mobile](https://www.adobe.com/products/premiere/app.html): multi-track editing, captions, speech enhancement, background removal, effects, and creative assets.
+- [KineMaster](https://kinemaster.com/): video templates, reusable projects, and cloud sharing.
+- [CapCut](https://www.capcut.com/tools/auto-caption-generator): timeline editing and automatic captions.
+- [DaVinci Resolve](https://www.blackmagicdesign.com/products/davinciresolve): desktop editing, advanced color correction, visual effects, motion graphics, and audio post-production.
+
+These are ideas and comparisons, not features currently available in Clip Composer. Availability in other apps may vary by platform and plan.

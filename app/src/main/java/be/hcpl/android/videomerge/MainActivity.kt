@@ -36,7 +36,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 internal data class VideoClip(val uri: Uri, val name: String)
-internal enum class EditorMode { MERGE, TRIM, SPLIT, MIX_AUDIO, COMPRESS }
+internal enum class EditorMode { MERGE, TRIM, SPLIT, MIX_AUDIO, COMPRESS, TEXT }
 
 class MainActivity : ComponentActivity() {
 	private var clips by mutableStateOf<List<VideoClip>>(emptyList())
@@ -45,6 +45,10 @@ class MainActivity : ComponentActivity() {
 	private var mixDestination by mutableStateOf<VideoClip?>(null)
 	private var mixSource by mutableStateOf<VideoClip?>(null)
 	private var compressionClip by mutableStateOf<VideoClip?>(null)
+	private var textClip by mutableStateOf<VideoClip?>(null)
+	private var overlayText by mutableStateOf("")
+	private var textFullDuration by mutableStateOf(true)
+	private var textSeconds by mutableStateOf("5")
 	private var compressionResolution by mutableStateOf(CompressionResolution.P720)
 	private var compressionBitrate by mutableStateOf(CompressionBitrate.MEDIUM)
 	private var mixSourceLevel by mutableFloatStateOf(0.5f)
@@ -107,6 +111,8 @@ class MainActivity : ComponentActivity() {
 					if (selectingMixSource) mixSource = clip else mixDestination = clip
 				} else if (mode == EditorMode.COMPRESS) {
 					compressionClip = clip
+				} else if (mode == EditorMode.TEXT) {
+					textClip = clip
 				} else clips = clips + clip
 			} catch (_: SecurityException) {
 				showMessage(getString(R.string.error_access))
@@ -135,6 +141,12 @@ class MainActivity : ComponentActivity() {
 		compressionClip = savedInstanceState?.getString("compression_uri")?.let {
 			VideoClip(Uri.parse(it), savedInstanceState.getString("compression_name") ?: getString(R.string.video_fallback))
 		}
+		textClip = savedInstanceState?.getString("text_uri")?.let {
+			VideoClip(Uri.parse(it), savedInstanceState.getString("text_name") ?: getString(R.string.video_fallback))
+		}
+		overlayText = savedInstanceState?.getString("overlay_text") ?: ""
+		textFullDuration = savedInstanceState?.getBoolean("text_full_duration", true) ?: true
+		textSeconds = savedInstanceState?.getString("text_seconds") ?: "5"
 		compressionResolution = savedInstanceState?.getString("compression_resolution")?.let { saved ->
 			CompressionResolution.entries.firstOrNull { it.name == saved }
 		} ?: CompressionResolution.P720
@@ -164,6 +176,7 @@ class MainActivity : ComponentActivity() {
 					mixDestination = mixDestination, mixSource = mixSource, mode = mode, thresholdDb = thresholdDb,
 					compressionClip = compressionClip, compressionResolution = compressionResolution,
 					compressionBitrate = compressionBitrate,
+					textClip = textClip, overlayText = overlayText, textFullDuration = textFullDuration, textSeconds = textSeconds,
 					mixSourceLevel = mixSourceLevel,
 					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
 					splitPointsUs = splitPointsUs, splitLoading = splitLoading, splitFailed = splitFailed,
@@ -187,6 +200,8 @@ class MainActivity : ComponentActivity() {
 					onMixSourceLevel = { mixSourceLevel = it },
 					onCompressionResolution = { compressionResolution = it },
 					onCompressionBitrate = { compressionBitrate = it },
+					onOverlayText = { overlayText = it },
+					onTextFullDuration = { textFullDuration = it }, onTextSeconds = { textSeconds = it },
 					onAdd = ::addVideo, onRemove = ::removeVideo, onMove = ::moveVideo,
 					onExport = ::requestExport, onCancel = ::cancelExport,
 				)
@@ -334,6 +349,7 @@ class MainActivity : ComponentActivity() {
 		if (mode == EditorMode.SPLIT && (splitClip == null || splitDurationUs == null || splitPointsUs.isEmpty())) return
 		if (mode == EditorMode.MIX_AUDIO && (mixDestination == null || mixSource == null)) return
 		if (mode == EditorMode.COMPRESS && compressionClip == null) return
+		if (mode == EditorMode.TEXT && (textClip == null || overlayText.isBlank() || (!textFullDuration && parseOverlayDurationUs(textSeconds) == null))) return
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
 			checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
 		) {
@@ -344,6 +360,21 @@ class MainActivity : ComponentActivity() {
 	}
 
 	private fun startExport() {
+		if (mode == EditorMode.TEXT) {
+			val clip = textClip ?: return
+			val output = File(cacheDir, "text_${System.currentTimeMillis()}.mp4")
+			outputFile = output
+			cancelled = false
+			val generation = ++exportGeneration
+			progress = 0
+			try {
+				val durationUs = if (textFullDuration) null else requireNotNull(parseOverlayDurationUs(textSeconds))
+				startTransformer(createTextComposition(clip.uri, overlayText, durationUs), output, generation)
+			} catch (exception: Exception) {
+				exportFailed(exception)
+			}
+			return
+		}
 		if (mode == EditorMode.COMPRESS) {
 			val clip = compressionClip ?: return
 			val output = File(cacheDir, "compressed_${System.currentTimeMillis()}.mp4")
@@ -565,6 +596,7 @@ class MainActivity : ComponentActivity() {
 						val uri = when (mode) {
 							EditorMode.MIX_AUDIO -> saveVideo(output, "audio_mix_${System.currentTimeMillis()}.mp4")
 							EditorMode.COMPRESS -> saveVideo(output, "compressed_${System.currentTimeMillis()}.mp4")
+							EditorMode.TEXT -> saveVideo(output, "text_${System.currentTimeMillis()}.mp4")
 							else -> saveVideo(output)
 						}
 						output.delete()
@@ -581,6 +613,7 @@ class MainActivity : ComponentActivity() {
 								mixSource = null
 							}
 							EditorMode.COMPRESS -> compressionClip = null
+							EditorMode.TEXT -> textClip = null
 							EditorMode.MERGE, EditorMode.SPLIT -> clips = emptyList()
 						}
 						progress = null
@@ -693,6 +726,11 @@ class MainActivity : ComponentActivity() {
 		outState.putString("mix_source_name", mixSource?.name)
 		outState.putString("compression_uri", compressionClip?.uri?.toString())
 		outState.putString("compression_name", compressionClip?.name)
+		outState.putString("text_uri", textClip?.uri?.toString())
+		outState.putString("text_name", textClip?.name)
+		outState.putString("overlay_text", overlayText)
+		outState.putBoolean("text_full_duration", textFullDuration)
+		outState.putString("text_seconds", textSeconds)
 		outState.putString("compression_resolution", compressionResolution.name)
 		outState.putString("compression_bitrate", compressionBitrate.name)
 		outState.putFloat("mix_source_level", mixSourceLevel)
