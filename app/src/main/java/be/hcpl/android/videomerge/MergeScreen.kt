@@ -79,6 +79,7 @@ internal fun MergeScreen(
     compressionBitrate: CompressionBitrate,
     textClip: VideoClip?,
     overlayText: String,
+    textPlacement: TextPlacement,
     textFullDuration: Boolean,
     textSeconds: String,
     mode: EditorMode,
@@ -114,6 +115,7 @@ internal fun MergeScreen(
     onCompressionResolution: (CompressionResolution) -> Unit,
     onCompressionBitrate: (CompressionBitrate) -> Unit,
     onOverlayText: (String) -> Unit,
+    onTextPlacement: (TextPlacement) -> Unit,
     onTextFullDuration: (Boolean) -> Unit,
     onTextSeconds: (String) -> Unit,
     onAdd: () -> Unit,
@@ -286,9 +288,36 @@ internal fun MergeScreen(
                             enabled = !exporting,
                             singleLine = true,
                         )
+                        Text(stringResource(R.string.text_placement), style = MaterialTheme.typography.titleSmall)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            CompressionOption(
+                                stringResource(R.string.text_centered_large),
+                                textPlacement == TextPlacement.CENTERED,
+                                !exporting,
+                                Modifier.weight(1f),
+                            ) { onTextPlacement(TextPlacement.CENTERED) }
+                            CompressionOption(
+                                stringResource(R.string.text_bottom_right_small),
+                                textPlacement == TextPlacement.BOTTOM_RIGHT,
+                                !exporting,
+                                Modifier.weight(1f),
+                            ) { onTextPlacement(TextPlacement.BOTTOM_RIGHT) }
+                        }
                         Text(stringResource(R.string.text_duration), style = MaterialTheme.typography.titleSmall)
-                        CompressionOption(stringResource(R.string.text_full_duration), textFullDuration, !exporting) { onTextFullDuration(true) }
-                        CompressionOption(stringResource(R.string.text_timed_duration), !textFullDuration, !exporting) { onTextFullDuration(false) }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            CompressionOption(
+                                stringResource(R.string.text_full_duration),
+                                textFullDuration,
+                                !exporting,
+                                Modifier.weight(1f),
+                            ) { onTextFullDuration(true) }
+                            CompressionOption(
+                                stringResource(R.string.text_timed_duration),
+                                !textFullDuration,
+                                !exporting,
+                                Modifier.weight(1f),
+                            ) { onTextFullDuration(false) }
+                        }
                         if (!textFullDuration) {
                             OutlinedTextField(
                                 value = textSeconds,
@@ -629,9 +658,15 @@ private fun CompressionEstimates(uri: android.net.Uri, resolution: CompressionRe
 }
 
 @Composable
-private fun CompressionOption(label: String, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+private fun CompressionOption(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onSelect: () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,
     ) {

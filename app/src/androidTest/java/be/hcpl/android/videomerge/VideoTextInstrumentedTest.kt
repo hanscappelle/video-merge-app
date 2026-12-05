@@ -35,13 +35,18 @@ class VideoTextInstrumentedTest {
         val input = File(context.cacheDir, "text-test-input.mp4")
         val timed = File(context.cacheDir, "text-test-timed.mp4")
         val full = File(context.cacheDir, "text-test-full.mp4")
+        val bottomRight = File(context.cacheDir, "text-test-bottom-right.mp4")
         try {
             instrumentation.context.assets.open("letterbox-fixture.mp4").use { asset ->
                 input.outputStream().use { asset.copyTo(it) }
             }
             export(createTextComposition(Uri.fromFile(input), "TEST", 1_000_000), timed)
             export(createTextComposition(Uri.fromFile(input), "TEST"), full)
-            fun whitePixels(file: File, timeUs: Long): Int {
+            export(
+                createTextComposition(Uri.fromFile(input), "TEST", placement = TextPlacement.BOTTOM_RIGHT),
+                bottomRight,
+            )
+            fun whitePixels(file: File, timeUs: Long, bottomRight: Boolean = false): Int {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(file.absolutePath)
@@ -50,8 +55,12 @@ class VideoTextInstrumentedTest {
                         ?: throw AssertionError("Missing video frame")
                     return try {
                         var count = 0
-                        for (y in frame.height * 3 / 10 until frame.height * 7 / 10) {
-                            for (x in frame.width / 5 until frame.width * 4 / 5) {
+                        val yRange = if (bottomRight) frame.height * 3 / 5 until frame.height * 19 / 20
+                            else frame.height * 3 / 10 until frame.height * 7 / 10
+                        val xRange = if (bottomRight) frame.width * 3 / 5 until frame.width * 19 / 20
+                            else frame.width / 5 until frame.width * 4 / 5
+                        for (y in yRange) {
+                            for (x in xRange) {
                                 val color = frame.getPixel(x, y)
                                 if (Color.red(color) > 200 && Color.green(color) > 200 && Color.blue(color) > 200) count++
                             }
@@ -67,12 +76,15 @@ class VideoTextInstrumentedTest {
             val early = whitePixels(timed, 500_000)
             val late = whitePixels(timed, 1_500_000)
             val fullLate = whitePixels(full, 1_500_000)
+            val bottomRightPixels = whitePixels(bottomRight, 500_000, bottomRight = true)
             assertTrue("Text should be visible before the cutoff: $early vs $late", early > late + 40)
             assertTrue("Text should remain for the full-duration option: $fullLate vs $late", fullLate > late + 40)
+            assertTrue("Small text should be visible in the bottom-right corner: $bottomRightPixels", bottomRightPixels > 40)
         } finally {
             input.delete()
             timed.delete()
             full.delete()
+            bottomRight.delete()
         }
     }
 

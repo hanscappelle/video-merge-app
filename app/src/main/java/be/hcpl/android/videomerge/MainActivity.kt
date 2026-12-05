@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
 	private var compressionClip by mutableStateOf<VideoClip?>(null)
 	private var textClip by mutableStateOf<VideoClip?>(null)
 	private var overlayText by mutableStateOf("")
+	private var textPlacement by mutableStateOf(TextPlacement.CENTERED)
 	private var textFullDuration by mutableStateOf(true)
 	private var textSeconds by mutableStateOf("5")
 	private var compressionResolution by mutableStateOf(CompressionResolution.P720)
@@ -148,6 +149,9 @@ class MainActivity : ComponentActivity() {
 			VideoClip(Uri.parse(it), savedInstanceState.getString("text_name") ?: getString(R.string.video_fallback))
 		}
 		overlayText = savedInstanceState?.getString("overlay_text") ?: ""
+		textPlacement = savedInstanceState?.getString("text_placement")?.let { saved ->
+			TextPlacement.entries.firstOrNull { it.name == saved }
+		} ?: TextPlacement.CENTERED
 		textFullDuration = savedInstanceState?.getBoolean("text_full_duration", true) ?: true
 		textSeconds = savedInstanceState?.getString("text_seconds") ?: "5"
 		compressionResolution = savedInstanceState?.getString("compression_resolution")?.let { saved ->
@@ -179,7 +183,8 @@ class MainActivity : ComponentActivity() {
 					mixDestination = mixDestination, mixSource = mixSource, mode = mode, thresholdDb = thresholdDb,
 					compressionClip = compressionClip, compressionResolution = compressionResolution,
 					compressionBitrate = compressionBitrate,
-					textClip = textClip, overlayText = overlayText, textFullDuration = textFullDuration, textSeconds = textSeconds,
+					textClip = textClip, overlayText = overlayText, textPlacement = textPlacement,
+					textFullDuration = textFullDuration, textSeconds = textSeconds,
 					mixSourceLevel = mixSourceLevel,
 					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
 					splitPointsUs = splitPointsUs, splitLoading = splitLoading, splitFailed = splitFailed,
@@ -204,6 +209,7 @@ class MainActivity : ComponentActivity() {
 					onCompressionResolution = { compressionResolution = it },
 					onCompressionBitrate = { compressionBitrate = it },
 					onOverlayText = { overlayText = it },
+					onTextPlacement = { textPlacement = it },
 					onTextFullDuration = { textFullDuration = it }, onTextSeconds = { textSeconds = it },
 					onAdd = ::addVideo, onRemove = ::removeVideo, onClear = { clips = emptyList() }, onMove = ::moveVideo,
 					onExport = ::requestExport, onCancel = ::cancelExport,
@@ -372,7 +378,7 @@ class MainActivity : ComponentActivity() {
 			progress = 0
 			try {
 				val durationUs = if (textFullDuration) null else requireNotNull(parseOverlayDurationUs(textSeconds))
-				startTransformer(createTextComposition(clip.uri, overlayText, durationUs), output, generation)
+				startTransformer(createTextComposition(clip.uri, overlayText, durationUs, textPlacement), output, generation)
 			} catch (exception: Exception) {
 				exportFailed(exception)
 			}
@@ -735,6 +741,7 @@ class MainActivity : ComponentActivity() {
 		outState.putString("text_uri", textClip?.uri?.toString())
 		outState.putString("text_name", textClip?.name)
 		outState.putString("overlay_text", overlayText)
+		outState.putString("text_placement", textPlacement.name)
 		outState.putBoolean("text_full_duration", textFullDuration)
 		outState.putString("text_seconds", textSeconds)
 		outState.putString("compression_resolution", compressionResolution.name)
