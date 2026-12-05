@@ -35,7 +35,7 @@ class VideoTextInstrumentedTest {
         val input = File(context.cacheDir, "text-test-input.mp4")
         val timed = File(context.cacheDir, "text-test-timed.mp4")
         val full = File(context.cacheDir, "text-test-full.mp4")
-        val bottomRight = File(context.cacheDir, "text-test-bottom-right.mp4")
+        val bottomLeft = File(context.cacheDir, "text-test-bottom-left.mp4")
         try {
             instrumentation.context.assets.open("letterbox-fixture.mp4").use { asset ->
                 input.outputStream().use { asset.copyTo(it) }
@@ -43,10 +43,10 @@ class VideoTextInstrumentedTest {
             export(createTextComposition(Uri.fromFile(input), "TEST", 1_000_000), timed)
             export(createTextComposition(Uri.fromFile(input), "TEST"), full)
             export(
-                createTextComposition(Uri.fromFile(input), "TEST", placement = TextPlacement.BOTTOM_RIGHT),
-                bottomRight,
+                createTextComposition(Uri.fromFile(input), "TEST", placement = TextPlacement.BOTTOM_LEFT),
+                bottomLeft,
             )
-            fun whitePixels(file: File, timeUs: Long, bottomRight: Boolean = false): Int {
+            fun whitePixels(file: File, timeUs: Long, bottomLeft: Boolean = false): Int {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(file.absolutePath)
@@ -55,9 +55,9 @@ class VideoTextInstrumentedTest {
                         ?: throw AssertionError("Missing video frame")
                     return try {
                         var count = 0
-                        val yRange = if (bottomRight) frame.height * 3 / 5 until frame.height * 19 / 20
+                        val yRange = if (bottomLeft) frame.height * 3 / 5 until frame.height * 19 / 20
                             else frame.height * 3 / 10 until frame.height * 7 / 10
-                        val xRange = if (bottomRight) frame.width * 3 / 5 until frame.width * 19 / 20
+                        val xRange = if (bottomLeft) frame.width / 20 until frame.width * 2 / 5
                             else frame.width / 5 until frame.width * 4 / 5
                         for (y in yRange) {
                             for (x in xRange) {
@@ -76,15 +76,15 @@ class VideoTextInstrumentedTest {
             val early = whitePixels(timed, 500_000)
             val late = whitePixels(timed, 1_500_000)
             val fullLate = whitePixels(full, 1_500_000)
-            val bottomRightPixels = whitePixels(bottomRight, 500_000, bottomRight = true)
+            val bottomLeftPixels = whitePixels(bottomLeft, 500_000, bottomLeft = true)
             assertTrue("Text should be visible before the cutoff: $early vs $late", early > late + 40)
             assertTrue("Text should remain for the full-duration option: $fullLate vs $late", fullLate > late + 40)
-            assertTrue("Small text should be visible in the bottom-right corner: $bottomRightPixels", bottomRightPixels > 40)
+            assertTrue("Small text should be visible in the bottom-left corner: $bottomLeftPixels", bottomLeftPixels > 40)
         } finally {
             input.delete()
             timed.delete()
             full.delete()
-            bottomRight.delete()
+            bottomLeft.delete()
         }
     }
 

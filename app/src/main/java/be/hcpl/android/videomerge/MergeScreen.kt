@@ -297,11 +297,11 @@ internal fun MergeScreen(
                                 Modifier.weight(1f),
                             ) { onTextPlacement(TextPlacement.CENTERED) }
                             CompressionOption(
-                                stringResource(R.string.text_bottom_right_small),
-                                textPlacement == TextPlacement.BOTTOM_RIGHT,
+                                stringResource(R.string.text_bottom_left_small),
+                                textPlacement == TextPlacement.BOTTOM_LEFT,
                                 !exporting,
                                 Modifier.weight(1f),
-                            ) { onTextPlacement(TextPlacement.BOTTOM_RIGHT) }
+                            ) { onTextPlacement(TextPlacement.BOTTOM_LEFT) }
                         }
                         Text(stringResource(R.string.text_duration), style = MaterialTheme.typography.titleSmall)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

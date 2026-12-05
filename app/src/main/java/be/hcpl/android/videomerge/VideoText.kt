@@ -20,7 +20,7 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 
 internal const val MAX_OVERLAY_TEXT_LENGTH = 100
-internal enum class TextPlacement { CENTERED, BOTTOM_RIGHT }
+internal enum class TextPlacement { CENTERED, BOTTOM_LEFT }
 
 internal fun parseOverlayDurationUs(seconds: String): Long? =
     seconds.toLongOrNull()?.takeIf { it in 1..86_400 }?.times(1_000_000)
@@ -48,9 +48,9 @@ private class TextOverlay(
     private var bitmap: Bitmap? = null
     private val visible = when (placement) {
         TextPlacement.CENTERED -> StaticOverlaySettings.Builder().build()
-        TextPlacement.BOTTOM_RIGHT -> StaticOverlaySettings.Builder()
-            .setBackgroundFrameAnchor(0.9f, -0.9f)
-            .setOverlayFrameAnchor(1f, -1f)
+        TextPlacement.BOTTOM_LEFT -> StaticOverlaySettings.Builder()
+            .setBackgroundFrameAnchor(-0.9f, -0.9f)
+            .setOverlayFrameAnchor(-1f, -1f)
             .build()
     }
     private val hidden = StaticOverlaySettings.Builder().setAlphaScale(0f).build()
@@ -59,10 +59,9 @@ private class TextOverlay(
         val widthFraction = if (placement == TextPlacement.CENTERED) 0.85f else 0.45f
         val maxHeightFraction = if (placement == TextPlacement.CENTERED) 0.4f else 0.22f
         val maxTextSizeFraction = if (placement == TextPlacement.CENTERED) 0.1f else 0.045f
-        val alignment = if (placement == TextPlacement.CENTERED) {
-            Layout.Alignment.ALIGN_CENTER
-        } else {
-            Layout.Alignment.ALIGN_OPPOSITE
+        val alignment = when (placement) {
+            TextPlacement.CENTERED -> Layout.Alignment.ALIGN_CENTER
+            TextPlacement.BOTTOM_LEFT -> Layout.Alignment.ALIGN_NORMAL
         }
         val width = (videoSize.width * widthFraction).toInt().coerceAtLeast(1)
         val maxHeight = (videoSize.height * maxHeightFraction).toInt().coerceAtLeast(1)
