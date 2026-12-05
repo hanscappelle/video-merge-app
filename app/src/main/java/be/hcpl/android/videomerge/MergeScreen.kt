@@ -154,8 +154,7 @@ internal fun MergeScreen(
         topBar = {
             Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.tools), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(modifier = Modifier.padding(top = 8.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     EditorMode.entries.chunked(3).forEach { options ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             options.forEach { option ->
@@ -550,7 +549,7 @@ internal fun MergeScreen(
             } else {
                 item {
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .toggleable(value = fadeToBlack, enabled = !exporting, onValueChange = onFadeToBlack),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -560,7 +559,7 @@ internal fun MergeScreen(
                 }
                 item {
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .toggleable(value = fadeOutAtEnd, enabled = !exporting, onValueChange = onFadeOutAtEnd),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -570,7 +569,7 @@ internal fun MergeScreen(
                 }
                 item {
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .toggleable(value = normalizeAudio, enabled = !exporting, onValueChange = onNormalizeAudio),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
