@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
@@ -147,7 +148,8 @@ internal fun MergeScreen(
     val canAddSplitPoint = splitDurationUs?.let { duration ->
         selectedSplitPointUs?.let { it in 1 until duration && it !in splitPointsUs } == true
     } == true
-    val splitMarkerColor = MaterialTheme.colorScheme.tertiary
+    val splitMarkerColor = Color(0xFFFFEB3B)
+    val splitMarkerOutlineColor = MaterialTheme.colorScheme.onSurface
     Scaffold(
         topBar = {
             Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
@@ -381,16 +383,7 @@ internal fun MergeScreen(
                             )
                         }
                         when {
-                            previewLoading -> Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                                Text(stringResource(R.string.trim_preview_loading), style = MaterialTheme.typography.bodySmall)
-                            }
+                            previewLoading -> AnalysisLoading(stringResource(R.string.trim_preview_loading))
                             previewFailed -> Text(stringResource(R.string.trim_preview_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             silencePreview != null -> SilenceTimeline(silencePreview)
                         }
@@ -412,7 +405,7 @@ internal fun MergeScreen(
                             Text(stringResource(R.string.empty))
                         }
                         when {
-                            splitLoading -> Text(stringResource(R.string.split_duration_loading), style = MaterialTheme.typography.bodySmall)
+                            splitLoading -> AnalysisLoading(stringResource(R.string.split_duration_loading))
                             splitFailed -> Text(stringResource(R.string.split_duration_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             splitDurationUs != null -> {
                                 when {
@@ -448,6 +441,12 @@ internal fun MergeScreen(
                                             splitPointsUs.forEach { point ->
                                                 val fraction = (point.toDouble() / duration).toFloat().coerceIn(0f, 1f)
                                                 val x = inset + trackWidth * fraction
+                                                drawLine(
+                                                    color = splitMarkerOutlineColor,
+                                                    start = Offset(x, centerY - markerHeight / 2),
+                                                    end = Offset(x, centerY + markerHeight / 2),
+                                                    strokeWidth = 4.dp.toPx(),
+                                                )
                                                 drawLine(
                                                     color = splitMarkerColor,
                                                     start = Offset(x, centerY - markerHeight / 2),
@@ -624,6 +623,17 @@ private sealed interface MergeDurationState {
     data object Loading : MergeDurationState
     data object Failed : MergeDurationState
     data class Ready(val durationMs: Long) : MergeDurationState
+}
+
+@Composable
+private fun AnalysisLoading(message: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        Text(message, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
