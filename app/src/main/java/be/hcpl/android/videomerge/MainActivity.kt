@@ -38,6 +38,9 @@ import java.util.concurrent.Future
 internal data class VideoClip(val uri: Uri, val name: String)
 internal enum class EditorMode { MERGE, TRIM, SPLIT, MIX_AUDIO, COMPRESS, TEXT }
 
+internal fun addExportedVideo(clips: List<VideoClip>, mode: EditorMode, output: VideoClip): List<VideoClip> =
+	if (mode == EditorMode.MERGE) clips else clips + output
+
 class MainActivity : ComponentActivity() {
 	private var clips by mutableStateOf<List<VideoClip>>(emptyList())
 	private var trimClip by mutableStateOf<VideoClip?>(null)
@@ -202,7 +205,7 @@ class MainActivity : ComponentActivity() {
 					onCompressionBitrate = { compressionBitrate = it },
 					onOverlayText = { overlayText = it },
 					onTextFullDuration = { textFullDuration = it }, onTextSeconds = { textSeconds = it },
-					onAdd = ::addVideo, onRemove = ::removeVideo, onMove = ::moveVideo,
+					onAdd = ::addVideo, onRemove = ::removeVideo, onClear = { clips = emptyList() }, onMove = ::moveVideo,
 					onExport = ::requestExport, onCancel = ::cancelExport,
 				)
 			}
@@ -546,7 +549,8 @@ class MainActivity : ComponentActivity() {
 					stopProgress()
 					transformer = null
 					try {
-						saveVideo(output, "split_${splitExportTimestamp}_part_${splitExportIndex + 1}.mp4")
+						val saved = saveVideo(output, "split_${splitExportTimestamp}_part_${splitExportIndex + 1}.mp4")
+						clips = addExportedVideo(clips, EditorMode.SPLIT, saved)
 						output.delete()
 						outputFile = null
 						splitExportIndex++
@@ -593,12 +597,13 @@ class MainActivity : ComponentActivity() {
 					stopProgress()
 					transformer = null
 					try {
-						val uri = when (mode) {
+						val saved = when (mode) {
 							EditorMode.MIX_AUDIO -> saveVideo(output, "audio_mix_${System.currentTimeMillis()}.mp4")
 							EditorMode.COMPRESS -> saveVideo(output, "compressed_${System.currentTimeMillis()}.mp4")
 							EditorMode.TEXT -> saveVideo(output, "text_${System.currentTimeMillis()}.mp4")
 							else -> saveVideo(output)
 						}
+						clips = addExportedVideo(clips, mode, saved)
 						output.delete()
 						outputFile = null
 						when (mode) {
@@ -614,10 +619,11 @@ class MainActivity : ComponentActivity() {
 							}
 							EditorMode.COMPRESS -> compressionClip = null
 							EditorMode.TEXT -> textClip = null
-							EditorMode.MERGE, EditorMode.SPLIT -> clips = emptyList()
+							EditorMode.MERGE -> clips = emptyList()
+							EditorMode.SPLIT -> Unit
 						}
 						progress = null
-						openVideo(uri)
+						openVideo(saved.uri)
 					} catch (exception: Exception) {
 						exportFailed(exception)
 					}
@@ -644,9 +650,9 @@ class MainActivity : ComponentActivity() {
 		}
 	}
 
-	private fun saveVideo(source: File): Uri = saveVideo(source, "merged_${System.currentTimeMillis()}.mp4")
+	private fun saveVideo(source: File): VideoClip = saveVideo(source, "merged_${System.currentTimeMillis()}.mp4")
 
-	private fun saveVideo(source: File, displayName: String): Uri {
+	private fun saveVideo(source: File, displayName: String): VideoClip {
 		val values = ContentValues().apply {
 			put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
 			put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -668,7 +674,7 @@ class MainActivity : ComponentActivity() {
 			contentResolver.delete(uri, null, null)
 			throw exception
 		}
-		return uri
+		return VideoClip(uri, displayName)
 	}
 
 	private fun openVideo(uri: Uri) {

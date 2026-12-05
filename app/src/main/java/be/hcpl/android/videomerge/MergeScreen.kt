@@ -118,6 +118,7 @@ internal fun MergeScreen(
     onTextSeconds: (String) -> Unit,
     onAdd: () -> Unit,
     onRemove: (Int) -> Unit,
+    onClear: () -> Unit,
     onMove: (Int, Int) -> Unit,
     onExport: () -> Unit,
     onCancel: () -> Unit,
@@ -489,6 +490,18 @@ internal fun MergeScreen(
                         Text(stringResource(R.string.normalize_audio))
                     }
                 }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MergeDuration(clips, Modifier.weight(1f).padding(end = 8.dp))
+                        OutlinedButton(onClick = onClear, enabled = !exporting && clips.isNotEmpty()) {
+                            Text(stringResource(R.string.clear_all))
+                        }
+                    }
+                }
                 if (clips.isEmpty()) {
                     item { Text(stringResource(R.string.empty), modifier = Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
@@ -515,6 +528,46 @@ internal fun MergeScreen(
                 }
             }
         }
+    }
+}
+
+private sealed interface MergeDurationState {
+    data object Loading : MergeDurationState
+    data object Failed : MergeDurationState
+    data class Ready(val durationMs: Long) : MergeDurationState
+}
+
+@Composable
+private fun MergeDuration(clips: List<VideoClip>, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val uris = clips.map { it.uri }
+    val state by produceState<MergeDurationState>(MergeDurationState.Loading, uris) {
+        value = MergeDurationState.Loading
+        value = withContext(Dispatchers.IO) {
+            try {
+                MergeDurationState.Ready(totalDurationMs(uris.map { readVideoDurationUs(context, it) / 1_000 }))
+            } catch (exception: IOException) {
+                Log.w("MergeDuration", "Could not read video duration", exception)
+                MergeDurationState.Failed
+            } catch (exception: SecurityException) {
+                Log.w("MergeDuration", "Could not read video duration", exception)
+                MergeDurationState.Failed
+            } catch (exception: IllegalArgumentException) {
+                Log.w("MergeDuration", "Could not read video duration", exception)
+                MergeDurationState.Failed
+            } catch (exception: IllegalStateException) {
+                Log.w("MergeDuration", "Could not read video duration", exception)
+                MergeDurationState.Failed
+            } catch (exception: ArithmeticException) {
+                Log.w("MergeDuration", "Total video duration is too large", exception)
+                MergeDurationState.Failed
+            }
+        }
+    }
+    when (val current = state) {
+        MergeDurationState.Loading -> Text(stringResource(R.string.merge_duration_loading), modifier = modifier)
+        MergeDurationState.Failed -> Text(stringResource(R.string.merge_duration_failed), modifier = modifier, color = MaterialTheme.colorScheme.error)
+        is MergeDurationState.Ready -> Text(stringResource(R.string.merge_duration, formatDuration(current.durationMs)), modifier = modifier)
     }
 }
 

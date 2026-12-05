@@ -5,6 +5,10 @@
     <string name="empty">No videos selected</string>
     <string name="video_fallback">Video</string>
     <string name="add_video">Add video</string>
+    <string name="clear_all">Clear all</string>
+    <string name="merge_duration">Estimated total: %1$s</string>
+    <string name="merge_duration_loading">Reading total duration...</string>
+    <string name="merge_duration_failed">Total duration unavailable.</string>
     <string name="merge">Merge</string>
     <string name="trim_silence">Trim silence</string>
     <string name="trim">Trim</string>
@@ -20,7 +24,7 @@
     <string name="text_timed_duration">Seconds from the start</string>
     <string name="text_seconds">Seconds</string>
     <string name="text_seconds_help">Enter a whole number from 1 to 86400. If longer than the video, text remains until the end.</string>
-    <string name="merge_info">Add at least two videos and use the arrows to arrange them. Optionally fade through black or normalize audio levels. The clips are saved as one video.</string>
+    <string name="merge_info">Add at least two videos and use the arrows to arrange them. Results from other tools are added here automatically. Optionally fade through black or normalize audio levels. The clips are saved as one video.</string>
     <string name="trim_info">Choose a video with audio to remove quiet gaps. Adjust the silence threshold and frames kept around each cut; gaps under 0.3 seconds are kept. Audio above the threshold is required.</string>
     <string name="split_info">Choose a video, move the slider, and add one or more cut points. Each segment is saved as a separate video.</string>
     <string name="mix_info">Choose a destination video and a video with source audio. Adjust the balance to blend the source with the destination audio; the destination picture is kept. Source audio ends with the shorter video.</string>

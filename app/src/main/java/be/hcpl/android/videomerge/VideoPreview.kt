@@ -82,3 +82,9 @@ internal fun formatDuration(durationMs: Long): String {
     return if (hours > 0) String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
     else String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
 }
+
+internal fun totalDurationMs(durationsMs: List<Long>): Long =
+    durationsMs.fold(0L) { total, duration ->
+        require(duration >= 0)
+        Math.addExact(total, duration)
+    }
