@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +53,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
@@ -86,6 +89,8 @@ internal fun MergeScreen(
     splitDurationUs: Long?,
     splitPositionFraction: Float,
     splitPointsUs: List<Long>,
+    splitAudioSamples: List<Float>,
+    splitAudioFailed: Boolean,
     splitLoading: Boolean,
     splitFailed: Boolean,
     fadeToBlack: Boolean,
@@ -142,6 +147,7 @@ internal fun MergeScreen(
     val canAddSplitPoint = splitDurationUs?.let { duration ->
         selectedSplitPointUs?.let { it in 1 until duration && it !in splitPointsUs } == true
     } == true
+    val splitMarkerColor = MaterialTheme.colorScheme.tertiary
     Scaffold(
         topBar = {
             Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
@@ -375,7 +381,16 @@ internal fun MergeScreen(
                             )
                         }
                         when {
-                            previewLoading -> Text(stringResource(R.string.trim_preview_loading), style = MaterialTheme.typography.bodySmall)
+                            previewLoading -> Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Text(stringResource(R.string.trim_preview_loading), style = MaterialTheme.typography.bodySmall)
+                            }
                             previewFailed -> Text(stringResource(R.string.trim_preview_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             silencePreview != null -> SilenceTimeline(silencePreview)
                         }
@@ -400,6 +415,19 @@ internal fun MergeScreen(
                             splitLoading -> Text(stringResource(R.string.split_duration_loading), style = MaterialTheme.typography.bodySmall)
                             splitFailed -> Text(stringResource(R.string.split_duration_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             splitDurationUs != null -> {
+                                when {
+                                    splitAudioFailed -> Text(
+                                        stringResource(R.string.split_audio_failed),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                    splitAudioSamples.isEmpty() -> Text(
+                                        stringResource(R.string.split_audio_unavailable),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    else -> SplitAudioTimeline(splitAudioSamples, splitDurationUs)
+                                }
                                 Text(
                                     stringResource(R.string.split_selected_cut, formatDuration((splitDurationUs.toDouble() * splitPositionFraction / 1_000).toLong())),
                                     style = MaterialTheme.typography.titleSmall,
@@ -409,6 +437,26 @@ internal fun MergeScreen(
                                     onValueChange = onSplitPosition,
                                     valueRange = 0f..1f,
                                     enabled = !exporting,
+                                    modifier = Modifier.fillMaxWidth().drawWithContent {
+                                        drawContent()
+                                        val duration = splitDurationUs ?: return@drawWithContent
+                                        val inset = 10.dp.toPx()
+                                        val trackWidth = size.width - 2 * inset
+                                        if (trackWidth > 0) {
+                                            val markerHeight = 14.dp.toPx()
+                                            val centerY = size.height / 2
+                                            splitPointsUs.forEach { point ->
+                                                val fraction = (point.toDouble() / duration).toFloat().coerceIn(0f, 1f)
+                                                val x = inset + trackWidth * fraction
+                                                drawLine(
+                                                    color = splitMarkerColor,
+                                                    start = Offset(x, centerY - markerHeight / 2),
+                                                    end = Offset(x, centerY + markerHeight / 2),
+                                                    strokeWidth = 2.dp.toPx(),
+                                                )
+                                            }
+                                        }
+                                    },
                                 )
                                 OutlinedButton(onClick = onAddSplitPoint, enabled = !exporting && canAddSplitPoint) {
                                     Icon(Icons.Default.Add, contentDescription = null)

@@ -18,6 +18,19 @@ internal data class SilencePreview(
     val hasAudibleAudio: Boolean,
 )
 
+internal fun calculateAudioTimelineSamples(windows: List<AudioWindow>, maxSamples: Int = 480): List<Float> {
+    require(maxSamples > 0)
+    if (windows.isEmpty()) return emptyList()
+    val sampleCount = minOf(maxSamples, windows.size)
+    return (0 until sampleCount).map { sampleIndex ->
+        val start = sampleIndex * windows.size / sampleCount
+        val end = (sampleIndex + 1) * windows.size / sampleCount
+        var maxRms = 0.0
+        for (index in start until end) maxRms = maxOf(maxRms, windows[index].rms)
+        if (maxRms <= 0.0) 0.04f else ((20.0 * log10(maxRms) + 60.0) / 60.0).toFloat().coerceIn(0.04f, 1f)
+    }
+}
+
 internal fun calculateSilencePreview(
     analysis: SilenceAnalysis,
     thresholdDb: Float,

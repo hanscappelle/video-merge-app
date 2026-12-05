@@ -71,6 +71,21 @@ class SilenceRangesTest {
     }
 
     @Test
+    fun audioTimelineSamplesDownsampleToPeakLevels() {
+        val windows = listOf(
+            AudioWindow(0, 20_000, 0.001),
+            AudioWindow(20_000, 40_000, 0.1),
+            AudioWindow(40_000, 60_000, 0.01),
+            AudioWindow(60_000, 80_000, 0.2),
+        )
+        val samples = calculateAudioTimelineSamples(windows, maxSamples = 2)
+        assertEquals(2, samples.size)
+        assertEquals(2f / 3f, samples[0], 0.001f)
+        assertEquals((20.0 * kotlin.math.log10(0.2) + 60.0).toFloat() / 60f, samples[1], 0.001f)
+        assertTrue(calculateAudioTimelineSamples(emptyList()).isEmpty())
+    }
+
+    @Test
     fun createsSequentialSegmentsFromManualCutPoints() {
         assertEquals(
             listOf(VideoRange(0, 2_000_000), VideoRange(2_000_000, 5_000_000), VideoRange(5_000_000, 8_000_000)),

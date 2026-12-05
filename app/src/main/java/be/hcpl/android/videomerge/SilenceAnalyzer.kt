@@ -12,7 +12,12 @@ import kotlin.math.sqrt
 
 private const val WINDOW_US = 20_000L
 
-internal fun analyzeSilenceData(context: Context, uri: Uri): SilenceAnalysis {
+internal fun analyzeSilenceData(
+    context: Context,
+    uri: Uri,
+    includeVideoFrames: Boolean = true,
+    requireAudioTrack: Boolean = true,
+): SilenceAnalysis {
     val videoExtractor = MediaExtractor()
     val frames = mutableListOf<Long>()
     val durationUs: Long
@@ -24,11 +29,13 @@ internal fun analyzeSilenceData(context: Context, uri: Uri): SilenceAnalysis {
         val format = videoExtractor.getTrackFormat(videoTrack)
         if (!format.containsKey(MediaFormat.KEY_DURATION)) throw IOException("Could not read the video duration.")
         durationUs = format.getLong(MediaFormat.KEY_DURATION)
-        videoExtractor.selectTrack(videoTrack)
-        while (videoExtractor.sampleTime >= 0) {
-            if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            frames.add(videoExtractor.sampleTime)
-            videoExtractor.advance()
+        if (includeVideoFrames) {
+            videoExtractor.selectTrack(videoTrack)
+            while (videoExtractor.sampleTime >= 0) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                frames.add(videoExtractor.sampleTime)
+                videoExtractor.advance()
+            }
         }
     } finally {
         videoExtractor.release()
@@ -40,7 +47,11 @@ internal fun analyzeSilenceData(context: Context, uri: Uri): SilenceAnalysis {
         audioExtractor.setDataSource(context, uri, null)
         val audioTrack = (0 until audioExtractor.trackCount).firstOrNull {
             audioExtractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-        } ?: throw IOException("The selected video has no audio track.")
+        } ?: if (requireAudioTrack) {
+            throw IOException("The selected video has no audio track.")
+        } else {
+            return SilenceAnalysis(emptyList(), frames, durationUs)
+        }
         val inputFormat = audioExtractor.getTrackFormat(audioTrack)
         val mime = inputFormat.getString(MediaFormat.KEY_MIME) ?: throw IOException("Could not read the audio format.")
         audioExtractor.selectTrack(audioTrack)

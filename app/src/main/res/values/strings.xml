@@ -57,8 +57,11 @@
     <string name="mix_destination_audio">Original audio</string>
     <string name="mix_source_audio">Source audio</string>
     <string name="choose_video">Choose video</string>
-    <string name="split_duration_loading">Reading video duration...</string>
+    <string name="split_duration_loading">Analyzing audio levels...</string>
     <string name="split_duration_failed">Could not read the video duration.</string>
+    <string name="split_audio_failed">Could not analyze audio levels.</string>
+    <string name="split_audio_unavailable">No audio level data available.</string>
+    <string name="split_audio_timeline_description">Audio level timeline for the split video</string>
     <string name="split_selected_cut">Cut position: %1$s</string>
     <string name="split_add_cut_point">Add cut point</string>
     <string name="split_points_count">Cut points (%1$d)</string>

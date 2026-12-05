@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -58,6 +59,8 @@ class MainActivity : ComponentActivity() {
 	private var mixSourceLevel by mutableFloatStateOf(0.5f)
 	private var selectingMixSource = false
 	private var splitDurationUs by mutableStateOf<Long?>(null)
+	private var splitAudioSamples by mutableStateOf<List<Float>>(emptyList())
+	private var splitAudioFailed by mutableStateOf(false)
 	private var splitPositionFraction by mutableFloatStateOf(0.5f)
 	private var splitPointsUs by mutableStateOf<List<Long>>(emptyList())
 	private var splitLoading by mutableStateOf(false)
@@ -189,7 +192,8 @@ class MainActivity : ComponentActivity() {
 					textFullDuration = textFullDuration, textSeconds = textSeconds,
 					mixSourceLevel = mixSourceLevel,
 					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
-					splitPointsUs = splitPointsUs, splitLoading = splitLoading, splitFailed = splitFailed,
+					splitPointsUs = splitPointsUs, splitAudioSamples = splitAudioSamples, splitAudioFailed = splitAudioFailed,
+					splitLoading = splitLoading, splitFailed = splitFailed,
 					fadeToBlack = fadeToBlack, fadeOutAtEnd = fadeOutAtEnd, normalizeAudio = normalizeAudio,
 					normalizeTrimAudio = normalizeTrimAudio,
 					beforeFrames = beforeFrames, afterFrames = afterFrames, progress = progress, analyzing = analyzing,
@@ -231,14 +235,28 @@ class MainActivity : ComponentActivity() {
 		val uri = clip.uri
 		splitRequestedUri = uri
 		splitDurationUs = null
+		splitAudioSamples = emptyList()
+		splitAudioFailed = false
 		splitLoading = true
 		splitFailed = false
 		splitDurationTask = analysisExecutor.submit {
 			try {
 				val duration = readVideoDurationUs(this, uri)
+				val (audioSamples, audioFailed) = try {
+					calculateAudioTimelineSamples(
+						analyzeSilenceData(this, uri, includeVideoFrames = false, requireAudioTrack = false).windows,
+					) to false
+				} catch (exception: InterruptedException) {
+					throw exception
+				} catch (exception: Exception) {
+					Log.w("VideoMerge", "Could not analyze audio levels for split preview.", exception)
+					emptyList<Float>() to true
+				}
 				handler.post {
 					if (generation == splitGeneration && splitClip?.uri == uri) {
 						splitDurationUs = duration
+						splitAudioSamples = audioSamples
+						splitAudioFailed = audioFailed
 						splitLoading = false
 						splitDurationTask = null
 					}
@@ -550,6 +568,8 @@ class MainActivity : ComponentActivity() {
 			progress = null
 			splitClip = null
 			splitDurationUs = null
+			splitAudioSamples = emptyList()
+			splitAudioFailed = false
 			splitPointsUs = emptyList()
 			splitRanges = emptyList()
 			showMessage(getString(R.string.split_complete, splitExportIndex))

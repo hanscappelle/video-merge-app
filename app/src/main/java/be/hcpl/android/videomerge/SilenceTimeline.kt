@@ -79,6 +79,35 @@ internal fun SilenceTimeline(preview: SilencePreview) {
 }
 
 @Composable
+internal fun SplitAudioTimeline(samples: List<Float>, durationUs: Long) {
+    val audioColor = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val description = stringResource(R.string.split_audio_timeline_description)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Canvas(
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .semantics { contentDescription = description },
+        ) {
+            drawRect(trackColor)
+            val slotWidth = size.width / samples.size.coerceAtLeast(1)
+            samples.forEachIndexed { index, level ->
+                val barHeight = (level * size.height).coerceAtLeast(2f)
+                drawRect(
+                    color = audioColor,
+                    topLeft = Offset(index * slotWidth, (size.height - barHeight) / 2f),
+                    size = Size((slotWidth * 0.72f).coerceAtLeast(1f), barHeight),
+                )
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("0:00", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatDuration(durationUs / 1_000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun TimelineLegend(color: Color, label: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.size(8.dp).background(color, RoundedCornerShape(2.dp)))
