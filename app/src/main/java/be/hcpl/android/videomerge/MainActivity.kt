@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
 	private var splitFailed by mutableStateOf(false)
 	private var mode by mutableStateOf(EditorMode.MERGE)
 	private var fadeToBlack by mutableStateOf(false)
+	private var fadeOutAtEnd by mutableStateOf(false)
 	private var normalizeAudio by mutableStateOf(false)
 	private var normalizeTrimAudio by mutableStateOf(false)
 	private var thresholdDb by mutableStateOf(-35f)
@@ -170,6 +171,7 @@ class MainActivity : ComponentActivity() {
 			EditorMode.entries.firstOrNull { it.name == savedMode }
 		} ?: EditorMode.MERGE
 		fadeToBlack = savedInstanceState?.getBoolean("fade_to_black") ?: false
+		fadeOutAtEnd = savedInstanceState?.getBoolean("fade_out_at_end") ?: false
 		normalizeAudio = savedInstanceState?.getBoolean("normalize_audio") ?: false
 		normalizeTrimAudio = savedInstanceState?.getBoolean("normalize_trim_audio") ?: false
 		thresholdDb = savedInstanceState?.getFloat("threshold_db", -35f) ?: -35f
@@ -188,7 +190,7 @@ class MainActivity : ComponentActivity() {
 					mixSourceLevel = mixSourceLevel,
 					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
 					splitPointsUs = splitPointsUs, splitLoading = splitLoading, splitFailed = splitFailed,
-					fadeToBlack = fadeToBlack, normalizeAudio = normalizeAudio,
+					fadeToBlack = fadeToBlack, fadeOutAtEnd = fadeOutAtEnd, normalizeAudio = normalizeAudio,
 					normalizeTrimAudio = normalizeTrimAudio,
 					beforeFrames = beforeFrames, afterFrames = afterFrames, progress = progress, analyzing = analyzing,
 					silencePreview = trimPreview, previewLoading = previewLoading, previewFailed = previewFailed,
@@ -198,6 +200,7 @@ class MainActivity : ComponentActivity() {
 						if (it == EditorMode.SPLIT) requestSplitDuration()
 					},
 					onThreshold = { thresholdDb = it; updateTrimPreview() }, onFadeToBlack = { fadeToBlack = it },
+					onFadeOutAtEnd = { fadeOutAtEnd = it },
 					onNormalizeAudio = { normalizeAudio = it },
 					onNormalizeTrimAudio = { normalizeTrimAudio = it },
 					onBeforeFrames = { beforeFrames = it; updateTrimPreview() },
@@ -436,10 +439,11 @@ class MainActivity : ComponentActivity() {
 			previewAnalysisTask = null
 			previewLoading = false
 		}
-		if (trimVideo != null || fadeToBlack || normalizeAudio) {
+		if (trimVideo != null || fadeToBlack || fadeOutAtEnd || normalizeAudio) {
 			val threshold = thresholdDb
 			val clipUris = clips.map { it.uri }
 			val shouldFade = fadeToBlack
+			val shouldFadeOutAtEnd = fadeOutAtEnd
 			val shouldNormalize = normalizeAudio
 			analyzing = true
 			analysisTask = analysisExecutor.submit {
@@ -453,14 +457,20 @@ class MainActivity : ComponentActivity() {
 						} else 1f
 						createTrimComposition(trimVideo.uri, preview.retainedRanges, audioGain)
 					} else {
-						val durations = if (shouldFade) clipUris.map { uri ->
+						val durations = if (shouldFade || shouldFadeOutAtEnd) clipUris.map { uri ->
 							if (Thread.currentThread().isInterrupted) throw InterruptedException()
 							readVideoDurationUs(this, uri)
 						} else null
 						val gains = if (shouldNormalize) {
 							calculateAudioNormalizationGains(clipUris.map { uri -> analyzeAudioLevel(this, uri) })
 						} else null
-						createVideoMergeComposition(clipUris, durations, gains)
+						createVideoMergeComposition(
+							clipUris,
+							durations,
+							gains,
+							fadeOutAtEnd = shouldFadeOutAtEnd,
+							fadeBetweenClips = shouldFade,
+						)
 					}
 					handler.post {
 						if (!cancelled && generation == exportGeneration) {
@@ -753,6 +763,7 @@ class MainActivity : ComponentActivity() {
 		outState.putString("trim_name", trimClip?.name)
 		outState.putString("editor_mode", mode.name)
 		outState.putBoolean("fade_to_black", fadeToBlack)
+		outState.putBoolean("fade_out_at_end", fadeOutAtEnd)
 		outState.putBoolean("normalize_audio", normalizeAudio)
 		outState.putBoolean("normalize_trim_audio", normalizeTrimAudio)
 		outState.putFloat("threshold_db", thresholdDb)

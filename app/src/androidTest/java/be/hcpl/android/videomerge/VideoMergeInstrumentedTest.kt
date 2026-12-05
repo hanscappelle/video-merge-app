@@ -34,6 +34,7 @@ class VideoMergeInstrumentedTest {
         val red = File(context.cacheDir, "fade-test-red.mp4")
         val blue = File(context.cacheDir, "fade-test-blue.mp4")
         val output = File(context.cacheDir, "fade-test-output.mp4")
+        val endOnlyOutput = File(context.cacheDir, "fade-test-end-only-output.mp4")
         val done = CountDownLatch(1)
         val failure = AtomicReference<ExportException?>()
         try {
@@ -69,10 +70,51 @@ class VideoMergeInstrumentedTest {
             } finally {
                 retriever.release()
             }
+
+            val endOnlyDone = CountDownLatch(1)
+            val endOnlyFailure = AtomicReference<ExportException?>()
+            lateinit var endOnlyTransformer: Transformer
+            instrumentation.runOnMainSync {
+                endOnlyTransformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, result: ExportResult) { endOnlyDone.countDown() }
+                    override fun onError(composition: Composition, result: ExportResult, exception: ExportException) {
+                        endOnlyFailure.set(exception)
+                        endOnlyDone.countDown()
+                    }
+                }).build()
+                endOnlyTransformer.start(
+                    createVideoMergeComposition(
+                        listOf(Uri.fromFile(red), Uri.fromFile(blue)),
+                        listOf(2_000_000, 2_000_000),
+                        fadeOutAtEnd = true,
+                        fadeBetweenClips = false,
+                    ),
+                    endOnlyOutput.absolutePath,
+                )
+            }
+            if (!endOnlyDone.await(90, TimeUnit.SECONDS)) {
+                instrumentation.runOnMainSync { endOnlyTransformer.cancel() }
+                throw AssertionError("Fade-to-black-at-end export timed out")
+            }
+            endOnlyFailure.get()?.let { throw AssertionError("Fade-to-black-at-end export failed", it) }
+            val endOnlyRetriever = MediaMetadataRetriever()
+            try {
+                endOnlyRetriever.setDataSource(endOnlyOutput.absolutePath)
+                fun pixel(timeUs: Long): Int {
+                    val frame = endOnlyRetriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                        ?: throw AssertionError("Missing frame")
+                    return try { frame.getPixel(frame.width / 2, frame.height / 2) } finally { frame.recycle() }
+                }
+                assertTrue("First clip should not fade between clips", Color.red(pixel(1_900_000)) > 180)
+                assertTrue("Last clip should fade to black", Color.blue(pixel(3_900_000)) < 120)
+            } finally {
+                endOnlyRetriever.release()
+            }
         } finally {
             red.delete()
             blue.delete()
             output.delete()
+            endOnlyOutput.delete()
         }
     }
 

@@ -56,6 +56,8 @@ internal fun createVideoMergeComposition(
     uris: List<Uri>,
     fadeDurationsUs: List<Long>? = null,
     audioGains: List<Float>? = null,
+    fadeOutAtEnd: Boolean = false,
+    fadeBetweenClips: Boolean = true,
 ): Composition {
     require(uris.size >= 2)
     require(fadeDurationsUs == null || (fadeDurationsUs.size == uris.size && fadeDurationsUs.all { it > 0 }))
@@ -68,7 +70,12 @@ internal fun createVideoMergeComposition(
             }
         }
         val effects = if (fadeDurationsUs == null) emptyList() else listOf(
-            FadeToBlack(clipStartUs, fadeDurationsUs[index], fadeIn = index > 0, fadeOut = index < uris.lastIndex)
+            FadeToBlack(
+                clipStartUs,
+                fadeDurationsUs[index],
+                fadeIn = fadeBetweenClips && index > 0,
+                fadeOut = (fadeBetweenClips && index < uris.lastIndex) || (fadeOutAtEnd && index == uris.lastIndex),
+            )
         )
         if (fadeDurationsUs != null) clipStartUs = Math.addExact(clipStartUs, fadeDurationsUs[index])
         val audioProcessors = buildList {

@@ -89,6 +89,7 @@ internal fun MergeScreen(
     splitLoading: Boolean,
     splitFailed: Boolean,
     fadeToBlack: Boolean,
+    fadeOutAtEnd: Boolean,
     normalizeAudio: Boolean,
     normalizeTrimAudio: Boolean,
     thresholdDb: Float,
@@ -102,6 +103,7 @@ internal fun MergeScreen(
     onMode: (EditorMode) -> Unit,
     onThreshold: (Float) -> Unit,
     onFadeToBlack: (Boolean) -> Unit,
+    onFadeOutAtEnd: (Boolean) -> Unit,
     onNormalizeAudio: (Boolean) -> Unit,
     onNormalizeTrimAudio: (Boolean) -> Unit,
     onBeforeFrames: (String) -> Unit,
@@ -507,6 +509,16 @@ internal fun MergeScreen(
                     ) {
                         Checkbox(checked = fadeToBlack, onCheckedChange = null, enabled = !exporting)
                         Text(stringResource(R.string.fade_to_black))
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                            .toggleable(value = fadeOutAtEnd, enabled = !exporting, onValueChange = onFadeOutAtEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = fadeOutAtEnd, onCheckedChange = null, enabled = !exporting)
+                        Text(stringResource(R.string.fade_to_black_at_end))
                     }
                 }
                 item {

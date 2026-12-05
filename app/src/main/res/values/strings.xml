@@ -27,7 +27,7 @@
     <string name="text_timed_duration">Seconds from the start</string>
     <string name="text_seconds">Seconds</string>
     <string name="text_seconds_help">Enter a whole number from 1 to 86400. If longer than the video, text remains until the end.</string>
-    <string name="merge_info">Add at least two videos and use the arrows to arrange them. Results from other tools are added here automatically. Optionally fade through black or normalize audio levels. The clips are saved as one video.</string>
+    <string name="merge_info">Add at least two videos and use the arrows to arrange them. Results from other tools are added here automatically. Optionally fade through black between clips or at the end, or normalize audio levels. The clips are saved as one video.</string>
     <string name="trim_info">Choose a video with audio to remove quiet gaps. Adjust the silence threshold and frames kept around each cut; gaps under 0.3 seconds are kept. Audio above the threshold is required.</string>
     <string name="split_info">Choose a video, move the slider, and add one or more cut points. Each segment is saved as a separate video.</string>
     <string name="mix_info">Choose a destination video and a video with source audio. Adjust the balance to blend the source with the destination audio; the destination picture is kept. Source audio ends with the shorter video.</string>
@@ -81,6 +81,7 @@
     <string name="analyzing_audio">Analyzing audio</string>
     <string name="preparing_videos">Preparing videos</string>
     <string name="fade_to_black">Fade to black between clips</string>
+    <string name="fade_to_black_at_end">Fade to black at end</string>
     <string name="normalize_audio">Normalize audio levels between clips</string>
     <string name="normalize_trim_audio">Normalize final output audio</string>
     <string name="no_audible_audio">No audio exceeds the selected silence threshold.</string>
