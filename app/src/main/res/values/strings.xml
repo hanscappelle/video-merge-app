@@ -48,7 +48,7 @@
     <string name="compression_estimate_video_only">Estimated video size for selected settings: %1$s (audio not included)</string>
     <string name="compression_estimate_option">%1$s: ~%2$s</string>
     <string name="compression_estimate_explanation">Estimates use duration and a target bitrate based on the output resolution and compression level, plus the source audio bitrate when available. They exclude container overhead and may differ from the actual file. Resolution limits above the source size do not upscale or change the estimate.</string>
-    <string name="mix_destination">Destination video</string>
+    <string name="mix_destination">Image source video</string>
     <string name="mix_source">Audio source video</string>
     <string name="choose_mix_video">Choose video</string>
     <string name="change_mix_video">Change video</string>
