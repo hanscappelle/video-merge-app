@@ -22,6 +22,33 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(AndroidJUnit4::class)
 class SilenceTrimInstrumentedTest {
     @Test
+    fun splitPreviewReadsFramesAtDifferentPositions() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val input = File(context.cacheDir, "split-preview-input.mp4")
+        try {
+            instrumentation.context.assets.open("split-frame-fixture.mp4").use { asset ->
+                input.outputStream().use { asset.copyTo(it) }
+            }
+            val uri = Uri.fromFile(input)
+            val early = loadSplitFrame(context, uri, splitPreviewPositionUs(2_000_000, 0.1f))
+            val late = loadSplitFrame(context, uri, splitPreviewPositionUs(2_000_000, 0.8f))
+            try {
+                assertTrue("Different positions should show different frames", !early.sameAs(late))
+                assertTrue(early.width <= 640 && early.height <= 360)
+                assertTrue(late.width <= 640 && late.height <= 360)
+            } finally {
+                early.recycle()
+                late.recycle()
+            }
+            val last = loadSplitFrame(context, uri, splitPreviewPositionUs(2_000_000, 1f))
+            last.recycle()
+        } finally {
+            input.delete()
+        }
+    }
+
+    @Test
     fun detectsSilenceAndExportsSynchronizedVideo() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

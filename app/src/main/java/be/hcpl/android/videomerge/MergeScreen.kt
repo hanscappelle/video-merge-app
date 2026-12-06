@@ -140,6 +140,7 @@ internal fun MergeScreen(
 ) {
     val exporting = progress != null
     var helpExpanded by rememberSaveable { mutableStateOf(false) }
+    var splitFramePreviewEnabled by rememberSaveable { mutableStateOf(true) }
     val beforeValid = beforeFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val afterValid = afterFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val canExport = when (mode) {
@@ -420,9 +421,22 @@ internal fun MergeScreen(
                         } else {
                             Text(stringResource(R.string.empty))
                         }
+                        if (splitClip != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                    .toggleable(value = splitFramePreviewEnabled, enabled = !exporting, onValueChange = { splitFramePreviewEnabled = it }),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = splitFramePreviewEnabled, onCheckedChange = null, enabled = !exporting)
+                                Text(stringResource(R.string.split_frame_enabled))
+                            }
+                        }
                         when {
                             splitFailed -> Text(stringResource(R.string.split_duration_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             splitDurationUs != null -> {
+                                if (splitClip != null && splitFramePreviewEnabled) {
+                                    SplitFramePreview(splitClip.uri, splitPreviewPositionUs(splitDurationUs, splitPositionFraction))
+                                }
                                 when {
                                     splitLoading -> AnalysisLoading(stringResource(R.string.split_audio_loading))
                                     splitAudioFailed -> Text(

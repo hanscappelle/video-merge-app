@@ -30,7 +30,7 @@
     <string name="text_seconds_help">Enter a whole number from 1 to 86400. If longer than the video, text remains until the end.</string>
     <string name="merge_info">Select one or more videos at once. On supported devices, videos are added in the order you select them. Check the order and use the arrows to rearrange them if needed. Results from other tools are added here automatically. Optionally fade through black between clips or at the end, or normalize audio levels. The clips are saved as one video.</string>
     <string name="trim_info">Choose a video with audio to remove quiet gaps. Adjust the silence threshold and frames kept around each cut; gaps under 0.3 seconds are kept. Zoom and drag the timeline to inspect details without changing cuts. Audio above the threshold is required.</string>
-    <string name="split_info">Choose a video, move the slider, and add one or more cut points. You can split while audio levels are being analyzed. Each segment is saved as a separate video.\n\nOn low-end devices, working with shorter clips can make editing smoother.</string>
+    <string name="split_info">Choose a video, move the slider, and add one or more cut points. The optional frame preview shows a nearby frame after you stop moving the slider. You can split while audio levels are being analyzed. Each segment is saved as a separate video.\n\nOn low-end devices, working with shorter clips can make editing smoother.</string>
     <string name="mix_info">Choose an image source video and an audio source video. Adjust the balance to blend their audio; the image source picture is kept. Source audio ends with the shorter video.\n\nFor a voice overlay, use your Android device’s screen recorder with microphone audio enabled and record your narration. Select that recording as the audio source video. Its picture is not used. Recording controls vary by device; narration starts at the beginning of the image source video.</string>
     <string name="compress_info">Choose a video, a maximum resolution, and a compression level. The shorter edge is capped without upscaling; stronger compression usually reduces size at the cost of quality.</string>
     <string name="compression_resolution">Maximum resolution</string>
@@ -64,6 +64,12 @@
     <string name="split_audio_failed">Could not analyze audio levels.</string>
     <string name="split_audio_unavailable">No audio level data available.</string>
     <string name="split_audio_timeline_description">Audio level timeline for the split video</string>
+    <string name="split_frame_enabled">Show frame preview</string>
+    <string name="split_frame_description">Frame preview near the selected split position</string>
+    <string name="split_frame_loading">Loading frame preview...</string>
+    <string name="split_frame_failed">Frame preview unavailable.</string>
+    <string name="split_frame_time">Frame near %1$s</string>
+    <string name="split_frame_updating">Updating frame preview...</string>
     <string name="split_selected_cut">Cut position: %1$s</string>
     <string name="split_add_cut_point">Add cut point</string>
     <string name="split_points_count">Cut points (%1$d)</string>

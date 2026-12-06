@@ -22,7 +22,7 @@ Choose an audio threshold and the number of frames to retain on each side of a c
 
 ### Split video
 
-Move the slider and add manual cut points; the audio-level timeline can help identify where to split. You can add cuts and split as soon as the video duration is available, without waiting for audio analysis. Each resulting segment is saved as a separate video in `Movies/ClipComposer`.
+Move the slider and add manual cut points; the audio-level timeline and a preview of a nearby frame can help identify where to split. The frame preview updates after you stop moving the slider and can be turned off using the checkbox. You can add cuts and split as soon as the video duration is available, without waiting for audio analysis. Each resulting segment is saved as a separate video in `Movies/ClipComposer`.
 
 ### Mix audio
 

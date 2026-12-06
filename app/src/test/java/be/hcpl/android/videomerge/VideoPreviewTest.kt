@@ -24,4 +24,14 @@ class VideoPreviewTest {
         assertThrows(IllegalArgumentException::class.java) { totalDurationMs(listOf(-1)) }
         assertThrows(ArithmeticException::class.java) { totalDurationMs(listOf(Long.MAX_VALUE, 1)) }
     }
+
+    @Test
+    fun splitPreviewPositionFollowsSliderAndStaysInsideVideo() {
+        assertEquals(0L, splitPreviewPositionUs(4_000_000, 0f))
+        assertEquals(1_000_000L, splitPreviewPositionUs(4_000_000, 0.25f))
+        assertEquals(3_999_999L, splitPreviewPositionUs(4_000_000, 1f))
+        assertThrows(IllegalArgumentException::class.java) { splitPreviewPositionUs(0, 0f) }
+        assertThrows(IllegalArgumentException::class.java) { splitPreviewPositionUs(1, Float.NaN) }
+        assertThrows(IllegalArgumentException::class.java) { splitPreviewPositionUs(1, 1.1f) }
+    }
 }
