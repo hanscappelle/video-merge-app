@@ -19,13 +19,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -182,7 +179,7 @@ class MainActivity : ComponentActivity() {
 		afterFrames = savedInstanceState?.getString("after_frames") ?: "3"
 		enableEdgeToEdge()
 		setContent {
-			MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF176B58), secondary = Color(0xFF49655D))) {
+			AppTheme {
 				MergeScreen(
 					clips = clips, trimClip = trimClip, splitClip = splitClip,
 					mixDestination = mixDestination, mixSource = mixSource, mode = mode, thresholdDb = thresholdDb,

@@ -155,7 +155,7 @@ internal fun MergeScreen(
         selectedSplitPointUs?.let { it in 1 until duration && it !in splitPointsUs } == true
     } == true
     val splitMarkerColor = Color(0xFFFFEB3B)
-    val splitMarkerOutlineColor = MaterialTheme.colorScheme.onSurface
+    val splitMarkerOutlineColor = Color.Black
     Scaffold(
         topBar = {
             Column(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {

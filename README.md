@@ -4,6 +4,8 @@ An Android app for combining videos into a single MP4.
 
 Each tool includes a short guide in the app. Processing is performed on the device and creates new videos without replacing the originals.
 
+The app follows the device's light or dark appearance setting.
+
 Add at least two videos, arrange them in playback order, and tap Merge. The result is saved to Movies/ClipComposer. Audio is mixed to stereo, and clips without audio remain silent. Enable audio normalization to balance levels between clips. Videos are re-encoded; mixed HDR formats or unusual audio channel layouts may not work on every device.
 
 Results saved by the other tools are automatically appended to the merge list, including each successfully saved split segment. Merge results are not added back to the list. Clear all removes the selected videos from the list without deleting the saved files. The merge screen shows an estimated total length based on the input durations; the exported length may differ slightly.
@@ -15,6 +17,8 @@ Trim silence from one video by choosing an audio threshold and the number of fra
 Split a video by adding manual cut points. Each resulting segment is saved as a separate video in Movies/ClipComposer.
 
 Mix audio by choosing a destination video and a source video. The destination picture and original audio are retained, and the source audio is blended over it with an adjustable balance. The mixed result is saved as a new MP4.
+
+For a voice overlay, record narration using the Android screen recorder with microphone audio enabled, then choose that recording as the audio source video. Its picture is not used, and the narration starts at the beginning of the image source video. Recording controls vary by device.
 
 Add large centered or small bottom-left white text to one video for the entire clip or for a chosen number of whole seconds from the start. Text automatically wraps and scales to fit, and the original audio is retained. The result is saved as a new MP4.
 
