@@ -421,10 +421,10 @@ internal fun MergeScreen(
                             Text(stringResource(R.string.empty))
                         }
                         when {
-                            splitLoading -> AnalysisLoading(stringResource(R.string.split_duration_loading))
                             splitFailed -> Text(stringResource(R.string.split_duration_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             splitDurationUs != null -> {
                                 when {
+                                    splitLoading -> AnalysisLoading(stringResource(R.string.split_audio_loading))
                                     splitAudioFailed -> Text(
                                         stringResource(R.string.split_audio_failed),
                                         style = MaterialTheme.typography.bodySmall,
@@ -491,6 +491,7 @@ internal fun MergeScreen(
                                     }
                                 }
                             }
+                            splitLoading -> AnalysisLoading(stringResource(R.string.split_duration_loading))
                         }
                     }
                 }

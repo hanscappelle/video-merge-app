@@ -238,20 +238,30 @@ class MainActivity : ComponentActivity() {
 		splitFailed = false
 		splitDurationTask = analysisExecutor.submit {
 			try {
-				val duration = readVideoDurationUs(this, uri)
-				val (audioSamples, audioFailed) = try {
-					calculateAudioTimelineSamples(
-						analyzeSilenceData(this, uri, includeVideoFrames = false, requireAudioTrack = false).windows,
-					) to false
-				} catch (exception: InterruptedException) {
-					throw exception
-				} catch (exception: Exception) {
-					Log.w("VideoMerge", "Could not analyze audio levels for split preview.", exception)
-					emptyList<Float>() to true
-				}
+				val (audioSamples, audioFailed) = analyzeSplitPreview(
+					readDuration = { readVideoDurationUs(this, uri) },
+					onDuration = { duration ->
+						handler.post {
+							if (generation == splitGeneration && splitClip?.uri == uri) {
+								splitDurationUs = duration
+							}
+						}
+					},
+					analyzeAudio = {
+						try {
+							calculateAudioTimelineSamples(
+								analyzeSilenceData(this, uri, includeVideoFrames = false, requireAudioTrack = false).windows,
+							) to false
+						} catch (exception: InterruptedException) {
+							throw exception
+						} catch (exception: Exception) {
+							Log.w("VideoMerge", "Could not analyze audio levels for split preview.", exception)
+							emptyList<Float>() to true
+						}
+					},
+				)
 				handler.post {
 					if (generation == splitGeneration && splitClip?.uri == uri) {
-						splitDurationUs = duration
 						splitAudioSamples = audioSamples
 						splitAudioFailed = audioFailed
 						splitLoading = false
@@ -259,6 +269,7 @@ class MainActivity : ComponentActivity() {
 					}
 				}
 			} catch (exception: Exception) {
+				if (exception !is InterruptedException) Log.w("VideoMerge", "Could not read duration for split preview.", exception)
 				handler.post {
 					if (generation == splitGeneration && splitClip?.uri == uri) {
 						splitLoading = false
@@ -558,6 +569,10 @@ class MainActivity : ComponentActivity() {
 	private fun startNextSplitPart(clip: VideoClip, generation: Int) {
 		if (cancelled || generation != exportGeneration) return
 		if (splitExportIndex >= splitRanges.size) {
+			splitGeneration++
+			splitDurationTask?.cancel(true)
+			splitDurationTask = null
+			splitLoading = false
 			stopProgress()
 			transformer = null
 			outputFile?.delete()

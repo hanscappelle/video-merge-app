@@ -22,7 +22,7 @@ Choose an audio threshold and the number of frames to retain on each side of a c
 
 ### Split video
 
-Move the slider and add manual cut points; the audio-level timeline can help identify where to split. Each resulting segment is saved as a separate video in `Movies/ClipComposer`.
+Move the slider and add manual cut points; the audio-level timeline can help identify where to split. You can add cuts and split as soon as the video duration is available, without waiting for audio analysis. Each resulting segment is saved as a separate video in `Movies/ClipComposer`.
 
 ### Mix audio
 
@@ -47,6 +47,8 @@ Requirements: Android SDK 36 and Java 17.
 ```sh
 ./gradlew :app:assembleDebug
 ```
+
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The [latest debug APK](release/app-debug.apk) is available for testing; it is debug-signed and is not a production release.
 
 ## Upcoming Ideas
 
