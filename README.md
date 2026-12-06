@@ -8,7 +8,7 @@ An Android app for combining and editing videos on your device. Processing creat
 
 ### Merge
 
-1. Add at least two videos and arrange them in playback order.
+1. Select one or more videos at a time using the Android video picker. On supported devices, each selection is appended in the order you select the videos. On other devices, check the order and use the arrows to rearrange them. Add at least two videos.
 2. Optionally enable audio normalization, fades between clips, or a fade to black at the end.
 3. Tap **Merge**. The resulting MP4 is saved to `Movies/ClipComposer`.
 

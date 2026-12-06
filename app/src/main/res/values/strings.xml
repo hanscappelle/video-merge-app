@@ -28,7 +28,7 @@
     <string name="text_timed_duration">Seconds from the start</string>
     <string name="text_seconds">Seconds</string>
     <string name="text_seconds_help">Enter a whole number from 1 to 86400. If longer than the video, text remains until the end.</string>
-    <string name="merge_info">Add at least two videos and use the arrows to arrange them. Results from other tools are added here automatically. Optionally fade through black between clips or at the end, or normalize audio levels. The clips are saved as one video.</string>
+    <string name="merge_info">Select one or more videos at once. On supported devices, videos are added in the order you select them. Check the order and use the arrows to rearrange them if needed. Results from other tools are added here automatically. Optionally fade through black between clips or at the end, or normalize audio levels. The clips are saved as one video.</string>
     <string name="trim_info">Choose a video with audio to remove quiet gaps. Adjust the silence threshold and frames kept around each cut; gaps under 0.3 seconds are kept. Zoom and drag the timeline to inspect details without changing cuts. Audio above the threshold is required.</string>
     <string name="split_info">Choose a video, move the slider, and add one or more cut points. You can split while audio levels are being analyzed. Each segment is saved as a separate video.\n\nOn low-end devices, working with shorter clips can make editing smoother.</string>
     <string name="mix_info">Choose an image source video and an audio source video. Adjust the balance to blend their audio; the image source picture is kept. Source audio ends with the shorter video.\n\nFor a voice overlay, use your Android device’s screen recorder with microphone audio enabled and record your narration. Select that recording as the audio source video. Its picture is not used. Recording controls vary by device; narration starts at the beginning of the image source video.</string>
@@ -102,6 +102,7 @@
     <string name="export_cancelled">Export cancelled.</string>
     <string name="export_failed">Could not export video.</string>
     <string name="error_access">Could not access the selected video.</string>
+    <string name="merge_order_unavailable">Selection order may not be preserved on this device. Check the order and use the arrows to arrange the videos.</string>
     <string name="error_permission">Storage permission is required to save the video.</string>
     <string name="error_picker">No app is available to choose a video.</string>
     <string name="saved_no_player">Video saved, but no app is available to play it.</string>

@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.ext.SdkExtensions
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
@@ -38,6 +39,15 @@ internal enum class EditorMode { MERGE, TRIM, SPLIT, MIX_AUDIO, COMPRESS, TEXT }
 
 internal fun addExportedVideo(clips: List<VideoClip>, mode: EditorMode, output: VideoClip): List<VideoClip> =
 	if (mode == EditorMode.MERGE) clips else clips + output
+
+internal fun supportsOrderedPhotoPicker(): Boolean =
+	Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 12
+
+internal fun mergePickerRequest(): PickVisualMediaRequest =
+	PickVisualMediaRequest.Builder()
+		.setMediaType(ActivityResultContracts.PickVisualMedia.VideoOnly)
+		.setOrderedSelection(true)
+		.build()
 
 class MainActivity : ComponentActivity() {
 	private var clips by mutableStateOf<List<VideoClip>>(emptyList())
@@ -95,13 +105,22 @@ class MainActivity : ComponentActivity() {
 	private var exportGeneration = 0
 	@Volatile private var cancelled = false
 
+	private val mergeVideoPicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+		if (uris.isNotEmpty()) {
+			try {
+				clips = clips + uris.map(::readSelectedVideo)
+				if (uris.size > 1 && !supportsOrderedPhotoPicker()) showMessage(getString(R.string.merge_order_unavailable))
+			} catch (exception: SecurityException) {
+				Log.w("VideoMerge", "Could not access selected merge videos.", exception)
+				showMessage(getString(R.string.error_access))
+			}
+		}
+	}
+
 	private val videoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
 		if (uri != null) {
 			try {
-				val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-					if (cursor.moveToFirst()) cursor.getString(0) else null
-				} ?: getString(R.string.video_fallback)
-				val clip = VideoClip(uri, name)
+				val clip = readSelectedVideo(uri)
 				if (mode == EditorMode.TRIM) {
 					trimClip = clip
 					silenceAnalysis = null
@@ -123,6 +142,13 @@ class MainActivity : ComponentActivity() {
 				showMessage(getString(R.string.error_access))
 			}
 		}
+	}
+
+	private fun readSelectedVideo(uri: Uri): VideoClip {
+		val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+			if (cursor.moveToFirst()) cursor.getString(0) else null
+		} ?: getString(R.string.video_fallback)
+		return VideoClip(uri, name)
 	}
 
 	private val writePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -353,7 +379,9 @@ class MainActivity : ComponentActivity() {
 
 	private fun addVideo() {
 		try {
-			videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+			if (mode == EditorMode.MERGE) {
+				mergeVideoPicker.launch(mergePickerRequest())
+			} else videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
 		} catch (_: ActivityNotFoundException) {
 			showMessage(getString(R.string.error_picker))
 		}
