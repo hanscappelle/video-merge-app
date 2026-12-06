@@ -141,6 +141,7 @@ internal fun MergeScreen(
     val exporting = progress != null
     var helpExpanded by rememberSaveable { mutableStateOf(false) }
     var splitFramePreviewEnabled by rememberSaveable { mutableStateOf(true) }
+    var textPreviewEnabled by rememberSaveable { mutableStateOf(true) }
     val beforeValid = beforeFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val afterValid = afterFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val canExport = when (mode) {
@@ -329,6 +330,17 @@ internal fun MergeScreen(
                                 !exporting,
                                 Modifier.weight(1f),
                             ) { onTextPlacement(TextPlacement.BOTTOM_LEFT) }
+                        }
+                        if (textClip != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                    .toggleable(value = textPreviewEnabled, enabled = !exporting, onValueChange = { textPreviewEnabled = it }),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = textPreviewEnabled, onCheckedChange = null, enabled = !exporting)
+                                Text(stringResource(R.string.text_preview_enabled))
+                            }
+                            if (textPreviewEnabled) TextPreview(textClip.uri, overlayText, textPlacement)
                         }
                         Text(stringResource(R.string.text_duration), style = MaterialTheme.typography.titleSmall)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -1,6 +1,7 @@
 package be.hcpl.android.videomerge
 
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.media3.transformer.Composition
@@ -21,6 +22,56 @@ import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class VideoTextInstrumentedTest {
+    @Test
+    fun previewRendersTextInSelectedPositionAndKeepsSourceUnchanged() {
+        val frame = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+        frame.eraseColor(Color.BLACK)
+        val empty = renderTextPreview(frame, "  ", TextPlacement.CENTERED)
+        val center = renderTextPreview(frame, "TEST", TextPlacement.CENTERED)
+        val bottom = renderTextPreview(frame, "TEST", TextPlacement.BOTTOM_LEFT)
+        try {
+            assertTrue(frame.sameAs(empty))
+            fun whitePixels(bitmap: Bitmap, xRange: IntRange, yRange: IntRange): Int {
+                var count = 0
+                for (y in yRange) for (x in xRange) {
+                    val color = bitmap.getPixel(x, y)
+                    if (Color.red(color) > 200 && Color.green(color) > 200 && Color.blue(color) > 200) count++
+                }
+                return count
+            }
+            assertTrue(whitePixels(center, 128..512, 108..252) > 40)
+            assertEquals(0, whitePixels(center, 0..256, 270..359))
+            assertTrue(whitePixels(bottom, 32..256, 270..342) > 10)
+            assertEquals(0, whitePixels(bottom, 128..512, 108..252))
+            assertTrue(frame.sameAs(empty))
+        } finally {
+            frame.recycle()
+            empty.recycle()
+            center.recycle()
+            bottom.recycle()
+        }
+    }
+
+    @Test
+    fun firstFramePreviewPreservesPortraitAspect() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val input = File(context.cacheDir, "text-preview-portrait.mp4")
+        try {
+            instrumentation.context.assets.open("merge-silent-portrait.mp4").use { asset ->
+                input.outputStream().use { asset.copyTo(it) }
+            }
+            val frame = loadVideoFrame(context, Uri.fromFile(input), 0)
+            try {
+                assertEquals(0.75f, frame.width.toFloat() / frame.height, 0.02f)
+            } finally {
+                frame.recycle()
+            }
+        } finally {
+            input.delete()
+        }
+    }
+
     @Test
     fun rejectsInvalidTextAndDuration() {
         assertThrows(IllegalArgumentException::class.java) { createTextComposition(Uri.EMPTY, " ") }

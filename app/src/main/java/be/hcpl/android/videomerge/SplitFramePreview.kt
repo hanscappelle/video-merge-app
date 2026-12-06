@@ -44,7 +44,7 @@ internal fun splitPreviewPositionUs(durationUs: Long, fraction: Float): Long {
     return (durationUs * fraction.toDouble()).toLong().coerceIn(0L, durationUs - 1)
 }
 
-internal fun loadSplitFrame(context: Context, uri: Uri, positionUs: Long): Bitmap {
+internal fun loadVideoFrame(context: Context, uri: Uri, positionUs: Long): Bitmap {
     require(positionUs >= 0)
     val retriever = MediaMetadataRetriever()
     try {
@@ -83,7 +83,7 @@ internal fun SplitFramePreview(uri: Uri, positionUs: Long) {
             .debounce(150)
             .collectLatest { requestedPosition ->
                 try {
-                    val bitmap = withContext(Dispatchers.IO) { loadSplitFrame(context, uri, requestedPosition) }
+                    val bitmap = withContext(Dispatchers.IO) { loadVideoFrame(context, uri, requestedPosition) }
                     frame = SplitFrame(bitmap, requestedPosition)
                     failed = false
                 } catch (exception: CancellationException) {

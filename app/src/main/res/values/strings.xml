@@ -17,12 +17,16 @@
     <string name="mix_audio">Mix audio</string>
     <string name="compress_video">Reduce size</string>
     <string name="add_text">Add text</string>
-    <string name="text_info">Add large centered or small bottom-left white text to one video for its full duration or for a number of seconds from the start. The original audio is retained.</string>
+    <string name="text_info">Add large centered or small bottom-left white text to one video for its full duration or for a number of seconds from the start. The optional preview shows the text on the first frame. The original audio is retained.</string>
     <string name="text_input">Text</string>
     <string name="text_character_count">%1$d / %2$d characters</string>
     <string name="text_placement">Text style</string>
     <string name="text_centered_large">Large, centered</string>
     <string name="text_bottom_left_small">Small, bottom left</string>
+    <string name="text_preview_enabled">Show text preview</string>
+    <string name="text_preview_description">Preview of the text on the first video frame</string>
+    <string name="text_preview_loading">Loading text preview...</string>
+    <string name="text_preview_failed">Text preview unavailable.</string>
     <string name="text_duration">Text duration</string>
     <string name="text_full_duration">Entire video</string>
     <string name="text_timed_duration">Seconds from the start</string>

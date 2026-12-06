@@ -31,8 +31,8 @@ class SilenceTrimInstrumentedTest {
                 input.outputStream().use { asset.copyTo(it) }
             }
             val uri = Uri.fromFile(input)
-            val early = loadSplitFrame(context, uri, splitPreviewPositionUs(2_000_000, 0.1f))
-            val late = loadSplitFrame(context, uri, splitPreviewPositionUs(2_000_000, 0.8f))
+            val early = loadVideoFrame(context, uri, splitPreviewPositionUs(2_000_000, 0.1f))
+            val late = loadVideoFrame(context, uri, splitPreviewPositionUs(2_000_000, 0.8f))
             try {
                 assertTrue("Different positions should show different frames", !early.sameAs(late))
                 assertTrue(early.width <= 640 && early.height <= 360)
@@ -41,7 +41,7 @@ class SilenceTrimInstrumentedTest {
                 early.recycle()
                 late.recycle()
             }
-            val last = loadSplitFrame(context, uri, splitPreviewPositionUs(2_000_000, 1f))
+            val last = loadVideoFrame(context, uri, splitPreviewPositionUs(2_000_000, 1f))
             last.recycle()
         } finally {
             input.delete()

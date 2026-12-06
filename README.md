@@ -32,7 +32,7 @@ Choose an image source video and an audio source video, then adjust the balance 
 
 ### Add text
 
-Add large centered or small bottom-left white text for the entire clip or for a chosen number of whole seconds from the start. Text automatically wraps and scales to fit; the original audio is retained. The result is saved as a new MP4.
+Add large centered or small bottom-left white text for the entire clip or for a chosen number of whole seconds from the start. An optional preview shows the text on the first frame; use the checkbox to turn it off. Text automatically wraps and scales to fit; the original audio is retained. The result is saved as a new MP4.
 
 ### Reduce size
 
