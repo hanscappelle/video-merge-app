@@ -1,32 +1,52 @@
 # Clip Composer
 
-An Android app for combining videos into a single MP4.
+![Clip Composer: your videos, in sequence](marketing/feature-graphic.png)
 
-Each tool includes a short guide in the app. Processing is performed on the device and creates new videos without replacing the originals.
+An Android app for combining and editing videos on your device. Processing creates new videos without replacing the originals. The app follows the device's light or dark appearance setting, and each tool includes a short in-app guide.
 
-The app follows the device's light or dark appearance setting.
+## Tools
 
-Add at least two videos, arrange them in playback order, and tap Merge. The result is saved to Movies/ClipComposer. Audio is mixed to stereo, and clips without audio remain silent. Enable audio normalization to balance levels between clips. Videos are re-encoded; mixed HDR formats or unusual audio channel layouts may not work on every device.
+### Merge
 
-Results saved by the other tools are automatically appended to the merge list, including each successfully saved split segment. Merge results are not added back to the list. Clear all removes the selected videos from the list without deleting the saved files. The merge screen shows an estimated total length based on the input durations; the exported length may differ slightly.
+1. Add at least two videos and arrange them in playback order.
+2. Optionally enable audio normalization, fades between clips, or a fade to black at the end.
+3. Tap **Merge**. The resulting MP4 is saved to `Movies/ClipComposer`.
 
-Optionally fade through black between clips. Each clip fades for up to half a second at the join; audio is not faded.
+Audio is mixed to stereo; clips without audio remain silent. Fades last up to half a second and affect video only. Videos are re-encoded; mixed HDR formats or unusual audio channel layouts may not work on every device. The estimated total length is based on input durations, so the exported length may differ slightly.
 
-Trim silence from one video by choosing an audio threshold and the number of frames to retain on each side of a cut. Silent periods shorter than 0.3 seconds are kept. The video must have an audio track and at least some audio above the chosen threshold. Processing happens on the device and creates a new MP4.
+Results saved by other tools, including each successfully saved split segment, are automatically added to the merge list. Merge results are not added back. **Clear all** removes selections from the list without deleting saved files.
 
-Split a video by adding manual cut points. Each resulting segment is saved as a separate video in Movies/ClipComposer.
+### Trim silence
 
-Mix audio by choosing a destination video and a source video. The destination picture and original audio are retained, and the source audio is blended over it with an adjustable balance. The mixed result is saved as a new MP4.
+Choose an audio threshold and the number of frames to retain on each side of a cut. Silent periods shorter than 0.3 seconds are kept. The video must have an audio track and at least some audio above the selected threshold. The result is a new MP4.
 
-For a voice overlay, record narration using the Android screen recorder with microphone audio enabled, then choose that recording as the audio source video. Its picture is not used, and the narration starts at the beginning of the image source video. Recording controls vary by device.
+### Split video
 
-Add large centered or small bottom-left white text to one video for the entire clip or for a chosen number of whole seconds from the start. Text automatically wraps and scales to fit, and the original audio is retained. The result is saved as a new MP4.
+Move the slider and add manual cut points; the audio-level timeline can help identify where to split. Each resulting segment is saved as a separate video in `Movies/ClipComposer`.
 
-Reduce the size of one video by choosing a maximum resolution and a compression level. The resolution limit applies to the shorter edge, preserves the aspect ratio, and does not upscale smaller videos. The video is re-encoded as H.264 with its audio retained and saved as a new MP4 in Movies/ClipComposer. Stronger compression trades quality for size; the resulting file is not guaranteed to be smaller than an already compressed source. Device encoder capabilities may limit the available settings.
+### Mix audio
 
-The size-reduction screen shows the original file size when available and estimated sizes for the selected resolution and each compression level. The target video bitrate scales with the square of the output's shorter edge, relative to 1, 2.5, or 5 Mbps at 720 pixels, bounded to 0.25–20 Mbps. Limits above the source resolution do not upscale or change the estimate. Estimates use duration and the requested video bitrate, plus the source audio bitrate when known; otherwise they exclude audio. They exclude container overhead and actual output can differ.
+Choose an image source video and an audio source video, then adjust the balance between their audio tracks. The image source picture is kept; source audio ends with the shorter video. The mixed result is saved as a new MP4.
 
-Build with `./gradlew :app:assembleDebug`. Android SDK 36 and Java 17 are required.
+**Voice overlay:** Record narration using the Android screen recorder with microphone audio enabled, then choose that recording as the audio source video. Its picture is not used, and the narration starts at the beginning of the image source video. Recording controls vary by device.
+
+### Add text
+
+Add large centered or small bottom-left white text for the entire clip or for a chosen number of whole seconds from the start. Text automatically wraps and scales to fit; the original audio is retained. The result is saved as a new MP4.
+
+### Reduce size
+
+Choose a maximum resolution and compression level. The resolution limit applies to the shorter edge, preserves the aspect ratio, and does not upscale smaller videos. The video is re-encoded as H.264 with its audio retained and saved as a new MP4 in `Movies/ClipComposer`. Stronger compression trades quality for size; the result is not guaranteed to be smaller than an already compressed source. Device encoder capabilities may limit the available settings.
+
+The screen shows the original file size when available and estimated sizes for the selected resolution and each compression level. The target video bitrate scales with the square of the output's shorter edge, relative to 1, 2.5, or 5 Mbps at 720 pixels, bounded to 0.25–20 Mbps. Limits above the source resolution do not upscale or change the estimate. Estimates use duration and the requested video bitrate, plus the source audio bitrate when known; otherwise they exclude audio. They exclude container overhead and actual output can differ.
+
+## Build
+
+Requirements: Android SDK 36 and Java 17.
+
+```sh
+./gradlew :app:assembleDebug
+```
 
 ## Upcoming Ideas
 
