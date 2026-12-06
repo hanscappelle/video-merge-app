@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">Clip Composer</string>
+    <string name="show_help">Show help</string>
+    <string name="hide_help">Hide help</string>
     <string name="clip_count">%1$d videos</string>
     <string name="empty">No videos selected</string>
     <string name="video_fallback">Video</string>

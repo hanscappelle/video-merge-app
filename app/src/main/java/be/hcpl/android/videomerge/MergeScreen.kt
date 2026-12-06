@@ -47,10 +47,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -62,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,6 +139,7 @@ internal fun MergeScreen(
     onCancel: () -> Unit,
 ) {
     val exporting = progress != null
+    var helpExpanded by rememberSaveable { mutableStateOf(true) }
     val beforeValid = beforeFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val afterValid = afterFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val canExport = when (mode) {
@@ -258,19 +264,30 @@ internal fun MergeScreen(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
-                    Text(
-                        text = stringResource(when (mode) {
-                            EditorMode.MERGE -> R.string.merge_info
-                            EditorMode.TRIM -> R.string.trim_info
-                            EditorMode.SPLIT -> R.string.split_info
-                            EditorMode.MIX_AUDIO -> R.string.mix_info
-                            EditorMode.COMPRESS -> R.string.compress_info
-                            EditorMode.TEXT -> R.string.text_info
-                        }),
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column {
+                        TextButton(onClick = { helpExpanded = !helpExpanded }) {
+                            Text(
+                                text = if (helpExpanded) "\u2212" else "+",
+                                modifier = Modifier.padding(end = 8.dp).clearAndSetSemantics {},
+                            )
+                            Text(stringResource(if (helpExpanded) R.string.hide_help else R.string.show_help))
+                        }
+                        if (helpExpanded) {
+                            Text(
+                                text = stringResource(when (mode) {
+                                    EditorMode.MERGE -> R.string.merge_info
+                                    EditorMode.TRIM -> R.string.trim_info
+                                    EditorMode.SPLIT -> R.string.split_info
+                                    EditorMode.MIX_AUDIO -> R.string.mix_info
+                                    EditorMode.COMPRESS -> R.string.compress_info
+                                    EditorMode.TEXT -> R.string.text_info
+                                }),
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
             if (mode == EditorMode.TEXT) {
