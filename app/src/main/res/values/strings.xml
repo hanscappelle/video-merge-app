@@ -29,7 +29,7 @@
     <string name="text_seconds">Seconds</string>
     <string name="text_seconds_help">Enter a whole number from 1 to 86400. If longer than the video, text remains until the end.</string>
     <string name="merge_info">Add at least two videos and use the arrows to arrange them. Results from other tools are added here automatically. Optionally fade through black between clips or at the end, or normalize audio levels. The clips are saved as one video.</string>
-    <string name="trim_info">Choose a video with audio to remove quiet gaps. Adjust the silence threshold and frames kept around each cut; gaps under 0.3 seconds are kept. Audio above the threshold is required.</string>
+    <string name="trim_info">Choose a video with audio to remove quiet gaps. Adjust the silence threshold and frames kept around each cut; gaps under 0.3 seconds are kept. Zoom and drag the timeline to inspect details without changing cuts. Audio above the threshold is required.</string>
     <string name="split_info">Choose a video, move the slider, and add one or more cut points. You can split while audio levels are being analyzed. Each segment is saved as a separate video.</string>
     <string name="mix_info">Choose an image source video and an audio source video. Adjust the balance to blend their audio; the image source picture is kept. Source audio ends with the shorter video.\n\nFor a voice overlay, use your Android device’s screen recorder with microphone audio enabled and record your narration. Select that recording as the audio source video. Its picture is not used. Recording controls vary by device; narration starts at the beginning of the image source video.</string>
     <string name="compress_info">Choose a video, a maximum resolution, and a compression level. The shorter edge is capped without upscaling; stronger compression usually reduces size at the cost of quality.</string>
@@ -80,6 +80,10 @@
     <string name="trim_preview_no_audio">No audio exceeds the selected silence threshold.</string>
     <string name="trim_preview_summary">%1$d gaps · %2$.1f s removed · %3$.1f s of silence kept for padding</string>
     <string name="trim_preview_description">Audio timeline showing retained sound, frame padding, and removed silence</string>
+    <string name="trim_zoom_in">Zoom in</string>
+    <string name="trim_zoom_out">Zoom out</string>
+    <string name="trim_zoom_level">%1$dx</string>
+    <string name="trim_timeline_position">Timeline position</string>
     <string name="trim_preview_audio">Audio</string>
     <string name="trim_preview_padding">Kept for padding</string>
     <string name="trim_preview_removed">Removed</string>

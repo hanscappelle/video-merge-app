@@ -2,6 +2,7 @@ package be.hcpl.android.videomerge
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,36 +12,81 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 
 @Composable
-internal fun SilenceTimeline(preview: SilencePreview) {
+internal fun SilenceTimeline(preview: SilencePreview, clipKey: String) {
     val audioColor = MaterialTheme.colorScheme.primary
     val paddingColor = Color(0xFFE0A12E)
     val removedColor = MaterialTheme.colorScheme.error
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val description = stringResource(R.string.trim_preview_description)
+    val positionDescription = stringResource(R.string.trim_timeline_position)
+    var zoom by rememberSaveable(clipKey) { mutableIntStateOf(1) }
+    var position by rememberSaveable(clipKey) { mutableFloatStateOf(0f) }
+    val viewport = silenceTimelineViewport(preview.durationUs, zoom, position)
+    val visibleUs = viewport.endUs - viewport.startUs
+    val scrollableUs = preview.durationUs - visibleUs
+    val startUs = viewport.startUs
+    val endUs = viewport.endUs
+    val samples = remember(preview, startUs, endUs) { silenceTimelineSamples(preview, startUs, endUs) }
+
+    fun changeZoom(newZoom: Int) {
+        val center = startUs + visibleUs / 2.0
+        val newVisibleUs = (preview.durationUs / newZoom).coerceAtLeast(1L)
+        val newScrollableUs = preview.durationUs - newVisibleUs
+        position = if (newScrollableUs == 0L) 0f else
+            ((center - newVisibleUs / 2.0) / newScrollableUs).toFloat().coerceIn(0f, 1f)
+        zoom = newZoom
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { changeZoom(zoom / 2) }, enabled = zoom > 1) {
+                Text(stringResource(R.string.trim_zoom_out))
+            }
+            Text(stringResource(R.string.trim_zoom_level, zoom), modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            OutlinedButton(onClick = { changeZoom(zoom * 2) }, enabled = zoom < 64 && visibleUs > 20_000L) {
+                Text(stringResource(R.string.trim_zoom_in))
+            }
+        }
         Canvas(
             modifier = Modifier.fillMaxWidth().height(56.dp)
                 .clip(RoundedCornerShape(4.dp))
+                .pointerInput(zoom, scrollableUs) {
+                    if (scrollableUs > 0) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            position = (position - dragAmount / size.width * visibleUs.toDouble() / scrollableUs).toFloat().coerceIn(0f, 1f)
+                        }
+                    }
+                }
                 .semantics { contentDescription = description },
         ) {
             drawRect(trackColor)
-            val slotWidth = size.width / preview.samples.size.coerceAtLeast(1)
-            preview.samples.forEachIndexed { index, sample ->
+            val slotWidth = size.width / samples.size.coerceAtLeast(1)
+            samples.forEachIndexed { index, sample ->
                 val color = when (sample.state) {
                     SilenceWindowState.AUDIO -> audioColor
                     SilenceWindowState.PADDING -> paddingColor
@@ -55,8 +101,16 @@ internal fun SilenceTimeline(preview: SilencePreview) {
             }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("0:00", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(formatDuration(preview.durationUs / 1_000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatTimelineTime(startUs, zoom > 1), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatTimelineTime(endUs, zoom > 1), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (zoom > 1) {
+            Text(positionDescription, style = MaterialTheme.typography.labelSmall)
+            Slider(
+                value = position,
+                onValueChange = { position = it },
+                modifier = Modifier.semantics { contentDescription = positionDescription },
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             TimelineLegend(audioColor, stringResource(R.string.trim_preview_audio))
@@ -76,6 +130,12 @@ internal fun SilenceTimeline(preview: SilencePreview) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+}
+
+private fun formatTimelineTime(timeUs: Long, showMillis: Boolean): String {
+    val timeMs = timeUs / 1_000
+    return if (showMillis) String.format(Locale.ROOT, "%s.%03d", formatDuration(timeMs), timeMs % 1_000)
+    else formatDuration(timeMs)
 }
 
 @Composable

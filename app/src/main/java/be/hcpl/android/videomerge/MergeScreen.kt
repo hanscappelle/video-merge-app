@@ -401,7 +401,7 @@ internal fun MergeScreen(
                         when {
                             previewLoading -> AnalysisLoading(stringResource(R.string.trim_preview_loading))
                             previewFailed -> Text(stringResource(R.string.trim_preview_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                            silencePreview != null -> SilenceTimeline(silencePreview)
+                            silencePreview != null && trimClip != null -> SilenceTimeline(silencePreview, trimClip.uri.toString())
                         }
                     }
                 }

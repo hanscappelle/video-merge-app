@@ -18,7 +18,7 @@ Results saved by other tools, including each successfully saved split segment, a
 
 ### Trim silence
 
-Choose an audio threshold and the number of frames to retain on each side of a cut. Silent periods shorter than 0.3 seconds are kept. The video must have an audio track and at least some audio above the selected threshold. The result is a new MP4.
+Choose an audio threshold and the number of frames to retain on each side of a cut. Zoom the audio timeline and drag it or use the position slider to inspect cuts in more detail; zooming does not change the cuts. Silent periods shorter than 0.3 seconds are kept. The video must have an audio track and at least some audio above the selected threshold. The result is a new MP4.
 
 ### Split video
 

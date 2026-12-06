@@ -2,6 +2,7 @@ package be.hcpl.android.videomerge
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SilenceRangesTest {
@@ -67,7 +68,37 @@ class SilenceRangesTest {
         assertEquals(200_000L, preview.removedDurationUs)
         assertEquals(300_000L, preview.paddingDurationUs)
         assertTrue(preview.hasAudibleAudio)
-        assertTrue(preview.samples.isNotEmpty())
+        assertTrue(silenceTimelineSamples(preview, 0, preview.durationUs).isNotEmpty())
+    }
+
+    @Test
+    fun zoomedTimelineResamplesOriginalWindowsWithoutChangingCuts() {
+        val windows = (0 until 1_000).map { index ->
+            val start = index * 20_000L
+            AudioWindow(start, start + 20_000, if (index in 400 until 450) 0.0 else 0.1)
+        }
+        val analysis = SilenceAnalysis(windows, (0 until 200).map { it * 100_000L }, 20_000_000L)
+        val preview = calculateSilencePreview(analysis, -35f, 0, 0)
+        val full = silenceTimelineSamples(preview, 0, preview.durationUs)
+        val zoomed = silenceTimelineSamples(preview, 8_000_000, 10_000_000)
+        assertEquals(480, full.size)
+        assertEquals(100, zoomed.size)
+        assertTrue(zoomed.take(50).all { it.state == SilenceWindowState.REMOVED })
+        assertTrue(zoomed.drop(50).all { it.state == SilenceWindowState.AUDIO })
+        assertEquals(listOf(VideoRange(0, 8_000_000), VideoRange(9_000_000, 20_000_000)), preview.retainedRanges)
+        assertEquals(1, silenceTimelineSamples(preview, 19_999_999, 20_000_000).size)
+        assertEquals(2, silenceTimelineSamples(preview, 7_999_999, 8_000_001).size)
+        assertThrows(IllegalArgumentException::class.java) { silenceTimelineSamples(preview, 1, 1) }
+    }
+
+    @Test
+    fun zoomViewportCoversFullClipAndScrollsToBothEdges() {
+        assertEquals(VideoRange(0, 20_000_000), silenceTimelineViewport(20_000_000, 1, 0.5f))
+        assertEquals(VideoRange(0, 5_000_000), silenceTimelineViewport(20_000_000, 4, 0f))
+        assertEquals(VideoRange(7_500_000, 12_500_000), silenceTimelineViewport(20_000_000, 4, 0.5f))
+        assertEquals(VideoRange(15_000_000, 20_000_000), silenceTimelineViewport(20_000_000, 4, 1f))
+        assertEquals(VideoRange(0, 1), silenceTimelineViewport(1, 64, 1f))
+        assertThrows(IllegalArgumentException::class.java) { silenceTimelineViewport(20, 0, 0f) }
     }
 
     @Test

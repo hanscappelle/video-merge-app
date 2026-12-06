@@ -11,7 +11,8 @@ internal data class SilenceTimelineSample(val level: Float, val state: SilenceWi
 internal data class SilencePreview(
     val durationUs: Long,
     val retainedRanges: List<VideoRange>,
-    val samples: List<SilenceTimelineSample>,
+    val windows: List<AudioWindow>,
+    val states: List<SilenceWindowState>,
     val gapCount: Int,
     val removedDurationUs: Long,
     val paddingDurationUs: Long,
@@ -62,17 +63,41 @@ internal fun calculateSilencePreview(
         states.add(state)
     }
 
-    val sampleCount = minOf(480, analysis.windows.size)
+    val retainedDurationUs = retained.sumOf { it.endUs - it.startUs }
+    return SilencePreview(
+        durationUs = analysis.durationUs,
+        retainedRanges = retained,
+        windows = analysis.windows,
+        states = states,
+        gapCount = gapCount,
+        removedDurationUs = (analysis.durationUs - retainedDurationUs).coerceAtLeast(0),
+        paddingDurationUs = paddingDurationUs,
+        hasAudibleAudio = analysis.windows.any { it.rms >= threshold },
+    )
+}
+
+internal fun silenceTimelineSamples(
+    preview: SilencePreview,
+    startUs: Long,
+    endUs: Long,
+    maxSamples: Int = 480,
+): List<SilenceTimelineSample> {
+    require(startUs >= 0 && endUs > startUs && endUs <= preview.durationUs && maxSamples > 0)
+    val windows = preview.windows
+    val first = windows.binarySearch { if (it.endUs <= startUs) -1 else 1 }.let { -it - 1 }
+    val last = windows.binarySearch { if (it.startUs < endUs) -1 else 1 }.let { -it - 1 }
+    val count = last - first
+    val sampleCount = minOf(maxSamples, count)
     val samples = (0 until sampleCount).map { sampleIndex ->
-        val start = sampleIndex * analysis.windows.size / sampleCount
-        val end = (sampleIndex + 1) * analysis.windows.size / sampleCount
+        val start = first + (sampleIndex.toLong() * count / sampleCount).toInt()
+        val end = first + ((sampleIndex + 1L) * count / sampleCount).toInt()
         var maxRms = 0.0
         var audioCount = 0
         var paddingCount = 0
         var removedCount = 0
         for (index in start until end) {
-            maxRms = maxOf(maxRms, analysis.windows[index].rms)
-            when (states[index]) {
+            maxRms = maxOf(maxRms, windows[index].rms)
+            when (preview.states[index]) {
                 SilenceWindowState.AUDIO -> audioCount++
                 SilenceWindowState.PADDING -> paddingCount++
                 SilenceWindowState.REMOVED -> removedCount++
@@ -86,16 +111,15 @@ internal fun calculateSilencePreview(
         val level = if (maxRms <= 0.0) 0f else ((20.0 * log10(maxRms) + 60.0) / 60.0).toFloat().coerceIn(0.04f, 1f)
         SilenceTimelineSample(level, state)
     }
-    val retainedDurationUs = retained.sumOf { it.endUs - it.startUs }
-    return SilencePreview(
-        durationUs = analysis.durationUs,
-        retainedRanges = retained,
-        samples = samples,
-        gapCount = gapCount,
-        removedDurationUs = (analysis.durationUs - retainedDurationUs).coerceAtLeast(0),
-        paddingDurationUs = paddingDurationUs,
-        hasAudibleAudio = analysis.windows.any { it.rms >= threshold },
-    )
+    return samples
+}
+
+internal fun silenceTimelineViewport(durationUs: Long, zoom: Int, position: Float): VideoRange {
+    require(durationUs > 0 && zoom >= 1 && position.isFinite() && position in 0f..1f)
+    val visibleUs = (durationUs / zoom).coerceAtLeast(1L)
+    val scrollableUs = durationUs - visibleUs
+    val startUs = (scrollableUs * position.toDouble()).toLong().coerceIn(0L, scrollableUs)
+    return VideoRange(startUs, startUs + visibleUs)
 }
 
 internal fun calculateKeptRanges(
