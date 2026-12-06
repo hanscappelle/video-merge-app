@@ -64,6 +64,8 @@ class MainActivity : ComponentActivity() {
 	private var compressionResolution by mutableStateOf(CompressionResolution.P720)
 	private var compressionBitrate by mutableStateOf(CompressionBitrate.MEDIUM)
 	private var mixSourceLevel by mutableFloatStateOf(0.5f)
+	private var mixMuteAudio by mutableStateOf(false)
+	private var mixNormalizeAudio by mutableStateOf(false)
 	private var selectingMixSource = false
 	private var splitDurationUs by mutableStateOf<Long?>(null)
 	private var splitAudioSamples by mutableStateOf<List<Float>>(emptyList())
@@ -188,6 +190,8 @@ class MainActivity : ComponentActivity() {
 			CompressionBitrate.entries.firstOrNull { it.name == saved }
 		} ?: CompressionBitrate.MEDIUM
 		mixSourceLevel = savedInstanceState?.getFloat("mix_source_level", 0.5f) ?: 0.5f
+		mixMuteAudio = savedInstanceState?.getBoolean("mix_mute_audio") ?: false
+		mixNormalizeAudio = savedInstanceState?.getBoolean("mix_normalize_audio") ?: false
 		splitPointsUs = savedInstanceState?.getLongArray("split_points")?.toList().orEmpty()
 		splitPositionFraction = savedInstanceState?.getFloat("split_position", 0.5f) ?: 0.5f
 		trimClip = savedInstanceState?.getString("trim_uri")?.let {
@@ -214,6 +218,7 @@ class MainActivity : ComponentActivity() {
 					textClip = textClip, overlayText = overlayText, textPlacement = textPlacement,
 					textFullDuration = textFullDuration, textSeconds = textSeconds,
 					mixSourceLevel = mixSourceLevel,
+					mixMuteAudio = mixMuteAudio, mixNormalizeAudio = mixNormalizeAudio,
 					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
 					splitPointsUs = splitPointsUs, splitAudioSamples = splitAudioSamples, splitAudioFailed = splitAudioFailed,
 					splitLoading = splitLoading, splitFailed = splitFailed,
@@ -236,6 +241,8 @@ class MainActivity : ComponentActivity() {
 					onAddSplitPoint = ::addSplitPoint, onRemoveSplitPoint = ::removeSplitPoint,
 					onChooseMixDestination = ::chooseMixDestination, onChooseMixSource = ::chooseMixSource,
 					onMixSourceLevel = { mixSourceLevel = it },
+					onMixMuteAudio = { mixMuteAudio = it },
+					onMixNormalizeAudio = { mixNormalizeAudio = it },
 					onCompressionResolution = { compressionResolution = it },
 					onCompressionBitrate = { compressionBitrate = it },
 					onOverlayText = { overlayText = it },
@@ -413,7 +420,10 @@ class MainActivity : ComponentActivity() {
 		if (mode == EditorMode.MERGE && clips.size < 2) return
 		if (mode == EditorMode.TRIM && (trimClip == null || beforeFrames.toIntOrNull() == null || afterFrames.toIntOrNull() == null)) return
 		if (mode == EditorMode.SPLIT && (splitClip == null || splitDurationUs == null || splitPointsUs.isEmpty())) return
-		if (mode == EditorMode.MIX_AUDIO && (mixDestination == null || mixSource == null)) return
+		if (mode == EditorMode.MIX_AUDIO &&
+			!((mixDestination != null && mixSource != null) ||
+				((mixDestination != null || mixSource != null) && (mixMuteAudio || mixNormalizeAudio)))
+		) return
 		if (mode == EditorMode.COMPRESS && compressionClip == null) return
 		if (mode == EditorMode.TEXT && (textClip == null || overlayText.isBlank() || (!textFullDuration && parseOverlayDurationUs(textSeconds) == null))) return
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
@@ -547,10 +557,14 @@ class MainActivity : ComponentActivity() {
 	}
 
 	private fun startAudioMixExport() {
-		val destination = mixDestination ?: return
-		val source = mixSource ?: return
+		val destination = mixDestination
+		val source = mixSource
+		val singleClip = if (destination == null) source else if (source == null) destination else null
+		if (singleClip != null && !mixMuteAudio && !mixNormalizeAudio) return
 		val sourceGain = mixSourceLevel
 		val destinationGain = 1f - sourceGain
+		val muteAudio = mixMuteAudio
+		val normalizeAudio = mixNormalizeAudio
 		val output = File(cacheDir, "audio_mix_${System.currentTimeMillis()}.mp4")
 		outputFile = output
 		cancelled = false
@@ -559,10 +573,33 @@ class MainActivity : ComponentActivity() {
 		analyzing = true
 		analysisTask = analysisExecutor.submit {
 			try {
-				val destinationDurationUs = readVideoDurationUs(this, destination.uri)
-				if (!hasAudioTrack(this, source.uri)) throw IOException(getString(R.string.audio_mix_source_missing))
-				val sourceDurationUs = minOf(destinationDurationUs, readVideoDurationUs(this, source.uri))
-				val composition = createAudioMixComposition(destination.uri, source.uri, sourceDurationUs, destinationGain, sourceGain)
+				val composition = if (singleClip != null) {
+					val audioGain = if (normalizeAudio && !muteAudio) {
+						if (!hasAudioTrack(this, singleClip.uri)) throw IOException(getString(R.string.audio_mix_source_missing))
+						calculateOutputNormalizationGain(analyzeAudioLevel(this, singleClip.uri))
+					} else 1f
+					createAudioProcessingComposition(singleClip.uri, muteAudio, audioGain)
+				} else {
+					val imageVideo = requireNotNull(destination)
+					val audioVideo = requireNotNull(source)
+					val destinationDurationUs = readVideoDurationUs(this, imageVideo.uri)
+					if (!hasAudioTrack(this, audioVideo.uri)) throw IOException(getString(R.string.audio_mix_source_missing))
+					val sourceDurationUs = minOf(destinationDurationUs, readVideoDurationUs(this, audioVideo.uri))
+					val normalizedGains = if (normalizeAudio) {
+						listOf(
+							if (muteAudio) 1f else calculateOutputNormalizationGain(analyzeAudioLevel(this, imageVideo.uri)),
+							calculateOutputNormalizationGain(analyzeAudioLevel(this, audioVideo.uri)),
+						)
+					} else listOf(1f, 1f)
+					createAudioMixComposition(
+						imageVideo.uri,
+						audioVideo.uri,
+						sourceDurationUs,
+						destinationGain * normalizedGains[0],
+						sourceGain * normalizedGains[1],
+						muteDestinationAudio = muteAudio,
+					)
+				}
 				handler.post {
 					if (!cancelled && generation == exportGeneration) {
 						analysisTask = null
@@ -817,6 +854,8 @@ class MainActivity : ComponentActivity() {
 		outState.putString("compression_resolution", compressionResolution.name)
 		outState.putString("compression_bitrate", compressionBitrate.name)
 		outState.putFloat("mix_source_level", mixSourceLevel)
+		outState.putBoolean("mix_mute_audio", mixMuteAudio)
+		outState.putBoolean("mix_normalize_audio", mixNormalizeAudio)
 		outState.putLongArray("split_points", splitPointsUs.toLongArray())
 		outState.putFloat("split_position", splitPositionFraction)
 		outState.putString("trim_uri", trimClip?.uri?.toString())

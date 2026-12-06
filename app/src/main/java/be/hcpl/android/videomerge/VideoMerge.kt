@@ -97,9 +97,10 @@ internal fun createAudioMixComposition(
     sourceDurationUs: Long,
     destinationGain: Float = 0.5f,
     sourceGain: Float = 0.5f,
+    muteDestinationAudio: Boolean = false,
 ): Composition {
     require(sourceDurationUs > 0)
-    require(destinationGain in 0f..1f && sourceGain in 0f..1f)
+    require(destinationGain.isFinite() && destinationGain >= 0f && sourceGain.isFinite() && sourceGain >= 0f)
     fun audioEffects(gain: Float): Effects {
         val mixer = ChannelMixingAudioProcessor().apply {
             for (channels in 1..6) putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(channels, 2))
@@ -107,9 +108,13 @@ internal fun createAudioMixComposition(
         return Effects(listOf(ToInt16PcmAudioProcessor(), mixer, PcmGainAudioProcessor(gain)), emptyList())
     }
 
-    val destinationItem = EditedMediaItem.Builder(MediaItem.fromUri(destinationUri))
-        .setEffects(audioEffects(destinationGain))
-        .build()
+    val destinationBuilder = EditedMediaItem.Builder(MediaItem.fromUri(destinationUri))
+    if (muteDestinationAudio) {
+        destinationBuilder.setRemoveAudio(true)
+    } else {
+        destinationBuilder.setEffects(audioEffects(destinationGain))
+    }
+    val destinationItem = destinationBuilder.build()
     val sourceMediaItem = MediaItem.Builder()
         .setUri(sourceUri)
         .setClippingConfiguration(
@@ -126,6 +131,17 @@ internal fun createAudioMixComposition(
     val destinationSequence = EditedMediaItemSequence.Builder(destinationItem).experimentalSetForceAudioTrack(true).build()
     val sourceSequence = EditedMediaItemSequence.Builder(sourceItem).experimentalSetForceAudioTrack(true).build()
     return Composition.Builder(destinationSequence, sourceSequence).build()
+}
+
+internal fun createAudioProcessingComposition(uri: Uri, muteAudio: Boolean, audioGain: Float): Composition {
+    require(audioGain.isFinite() && audioGain > 0f)
+    val builder = EditedMediaItem.Builder(MediaItem.fromUri(uri))
+    if (muteAudio) {
+        builder.setRemoveAudio(true)
+    } else if (audioGain != 1f) {
+        builder.setEffects(Effects(listOf(ToInt16PcmAudioProcessor(), PcmGainAudioProcessor(audioGain)), emptyList()))
+    }
+    return Composition.Builder(EditedMediaItemSequence.Builder(builder.build()).build()).build()
 }
 
 internal fun createTrimComposition(uri: Uri, ranges: List<VideoRange>, audioGain: Float = 1f): Composition {

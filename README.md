@@ -26,7 +26,7 @@ Move the slider and add manual cut points; the audio-level timeline and a previe
 
 ### Mix audio
 
-Choose an image source video and an audio source video, then adjust the balance between their audio tracks. The image source picture is kept; source audio ends with the shorter video. The mixed result is saved as a new MP4.
+Choose an image source video and an audio source video, then adjust the balance between their audio tracks. The image source picture is kept; source audio ends with the shorter video. Mute audio to remove the image source track, or normalize audio to adjust both tracks before applying the balance. With one video selected, either option can be used to process that video on its own. The result is saved as a new MP4.
 
 **Voice overlay:** Record narration using the Android screen recorder with microphone audio enabled, then choose that recording as the audio source video. Its picture is not used, and the narration starts at the beginning of the image source video. Recording controls vary by device.
 

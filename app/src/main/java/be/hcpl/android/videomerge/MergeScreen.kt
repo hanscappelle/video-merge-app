@@ -83,6 +83,8 @@ internal fun MergeScreen(
     mixDestination: VideoClip?,
     mixSource: VideoClip?,
     mixSourceLevel: Float,
+    mixMuteAudio: Boolean,
+    mixNormalizeAudio: Boolean,
     compressionClip: VideoClip?,
     compressionResolution: CompressionResolution,
     compressionBitrate: CompressionBitrate,
@@ -125,6 +127,8 @@ internal fun MergeScreen(
     onChooseMixDestination: () -> Unit,
     onChooseMixSource: () -> Unit,
     onMixSourceLevel: (Float) -> Unit,
+    onMixMuteAudio: (Boolean) -> Unit,
+    onMixNormalizeAudio: (Boolean) -> Unit,
     onCompressionResolution: (CompressionResolution) -> Unit,
     onCompressionBitrate: (CompressionBitrate) -> Unit,
     onOverlayText: (String) -> Unit,
@@ -148,7 +152,8 @@ internal fun MergeScreen(
         EditorMode.MERGE -> clips.size >= 2
         EditorMode.TRIM -> trimClip != null && beforeValid && afterValid
         EditorMode.SPLIT -> splitClip != null && splitDurationUs != null && splitPointsUs.isNotEmpty()
-        EditorMode.MIX_AUDIO -> mixDestination != null && mixSource != null
+        EditorMode.MIX_AUDIO -> (mixDestination != null && mixSource != null) ||
+            ((mixDestination != null || mixSource != null) && (mixMuteAudio || mixNormalizeAudio))
         EditorMode.COMPRESS -> compressionClip != null
         EditorMode.TEXT -> textClip != null && overlayText.isNotBlank() && (textFullDuration || parseOverlayDurationUs(textSeconds) != null)
     }
@@ -576,17 +581,35 @@ internal fun MergeScreen(
                             clip = mixSource,
                             onChoose = onChooseMixSource,
                         )
-                        Text(stringResource(R.string.mix_balance, (mixSourceLevel * 100).toInt()), style = MaterialTheme.typography.titleSmall)
-                        Slider(
-                            value = mixSourceLevel,
-                            onValueChange = onMixSourceLevel,
-                            valueRange = 0f..1f,
-                            steps = 9,
-                            enabled = !exporting,
-                        )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.mix_destination_audio), style = MaterialTheme.typography.bodySmall)
-                            Text(stringResource(R.string.mix_source_audio), style = MaterialTheme.typography.bodySmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(value = mixMuteAudio, enabled = !exporting, onValueChange = onMixMuteAudio),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = mixMuteAudio, onCheckedChange = null, enabled = !exporting)
+                            Text(stringResource(R.string.mix_mute_audio))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(value = mixNormalizeAudio, enabled = !exporting, onValueChange = onMixNormalizeAudio),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = mixNormalizeAudio, onCheckedChange = null, enabled = !exporting)
+                            Text(stringResource(R.string.mix_normalize_audio))
+                        }
+                        if (mixDestination != null && mixSource != null) {
+                            Text(stringResource(R.string.mix_balance, (mixSourceLevel * 100).toInt()), style = MaterialTheme.typography.titleSmall)
+                            Slider(
+                                value = mixSourceLevel,
+                                onValueChange = onMixSourceLevel,
+                                valueRange = 0f..1f,
+                                steps = 9,
+                                enabled = !exporting,
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(stringResource(R.string.mix_destination_audio), style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.mix_source_audio), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
