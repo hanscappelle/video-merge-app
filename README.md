@@ -4,6 +4,8 @@
 
 An Android app for combining and editing videos on your device. Processing creates new videos without replacing the originals. The app follows the device's light or dark appearance setting, and each tool includes a short in-app guide.
 
+Share a video to Clip Composer from another app and choose a tool. For Mix audio, choose whether it is the image or audio source. Multiple shared videos can be added to Merge; check their order after sharing. Shared access may be temporary, so complete your edit while the app can still read the videos.
+
 ## Tools
 
 ### Merge

@@ -61,6 +61,15 @@
     <string name="mix_balance">Source audio: %1$d%%</string>
     <string name="mix_destination_audio">Original audio</string>
     <string name="mix_source_audio">Source audio</string>
+    <string name="share_choose_tool">Choose a tool</string>
+    <string name="share_multiple_help">Multiple videos can be added to Merge. Share one video to use the other tools. Check the order after sharing.</string>
+    <string name="share_mix_image">Mix audio: image source</string>
+    <string name="share_mix_audio">Mix audio: audio source</string>
+    <string name="share_replace_title">Replace selected video?</string>
+    <string name="share_replace_message">This tool already has a video selected. Replace it with the shared video?</string>
+    <string name="share_replace">Replace</string>
+    <string name="share_invalid">Could not access the shared video. Share a readable video and try again.</string>
+    <string name="share_pending">Finish or cancel the current shared-video selection first.</string>
     <string name="mix_mute_audio">Mute audio</string>
     <string name="mix_normalize_audio">Normalize audio</string>
     <string name="choose_video">Choose video</string>

@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.BadParcelableException
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
 	private var mixMuteAudio by mutableStateOf(false)
 	private var mixNormalizeAudio by mutableStateOf(false)
 	private var selectingMixSource = false
+	private var sharedVideos by mutableStateOf<List<VideoClip>>(emptyList())
+	private var shareConfirmTarget by mutableStateOf<SharedVideoTarget?>(null)
 	private var splitDurationUs by mutableStateOf<Long?>(null)
 	private var splitAudioSamples by mutableStateOf<List<Float>>(emptyList())
 	private var splitAudioFailed by mutableStateOf(false)
@@ -123,23 +126,15 @@ class MainActivity : ComponentActivity() {
 		if (uri != null) {
 			try {
 				val clip = readSelectedVideo(uri)
-				if (mode == EditorMode.TRIM) {
-					trimClip = clip
-					silenceAnalysis = null
-					silenceAnalysisUri = null
-					requestTrimPreview()
-				} else if (mode == EditorMode.SPLIT) {
-					splitClip = clip
-					splitPointsUs = emptyList()
-					splitPositionFraction = 0.5f
-					requestSplitDuration()
-				} else if (mode == EditorMode.MIX_AUDIO) {
-					if (selectingMixSource) mixSource = clip else mixDestination = clip
-				} else if (mode == EditorMode.COMPRESS) {
-					compressionClip = clip
-				} else if (mode == EditorMode.TEXT) {
-					textClip = clip
-				} else clips = clips + clip
+				val target = when (mode) {
+					EditorMode.TRIM -> SharedVideoTarget.TRIM
+					EditorMode.SPLIT -> SharedVideoTarget.SPLIT
+					EditorMode.MIX_AUDIO -> if (selectingMixSource) SharedVideoTarget.MIX_AUDIO else SharedVideoTarget.MIX_IMAGE
+					EditorMode.COMPRESS -> SharedVideoTarget.COMPRESS
+					EditorMode.TEXT -> SharedVideoTarget.TEXT
+					EditorMode.MERGE -> SharedVideoTarget.MERGE
+				}
+				assignVideo(target, clip)
 			} catch (_: SecurityException) {
 				showMessage(getString(R.string.error_access))
 			}
@@ -151,6 +146,93 @@ class MainActivity : ComponentActivity() {
 			if (cursor.moveToFirst()) cursor.getString(0) else null
 		} ?: getString(R.string.video_fallback)
 		return VideoClip(uri, name)
+	}
+
+	private fun assignVideo(target: SharedVideoTarget, clip: VideoClip) {
+		when (target) {
+			SharedVideoTarget.MERGE -> clips = clips + clip
+			SharedVideoTarget.TRIM -> {
+				trimClip = clip
+				silenceAnalysis = null
+				silenceAnalysisUri = null
+				requestTrimPreview()
+			}
+			SharedVideoTarget.SPLIT -> {
+				splitClip = clip
+				splitPointsUs = emptyList()
+				splitPositionFraction = 0.5f
+				requestSplitDuration()
+			}
+			SharedVideoTarget.MIX_IMAGE -> mixDestination = clip
+			SharedVideoTarget.MIX_AUDIO -> mixSource = clip
+			SharedVideoTarget.COMPRESS -> compressionClip = clip
+			SharedVideoTarget.TEXT -> textClip = clip
+		}
+	}
+
+	private fun receiveSharedVideos(intent: Intent) {
+		if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
+		if (sharedVideos.isNotEmpty()) {
+			showMessage(getString(R.string.share_pending))
+			return
+		}
+		try {
+			val uris = sharedVideoUris(intent)
+			sharedVideos = uris.map { uri ->
+				val type = contentResolver.getType(uri)
+				if (type != null && !type.startsWith("video/")) throw IOException("Shared item is not a video.")
+				contentResolver.openFileDescriptor(uri, "r")?.use { }
+					?: throw IOException("Could not open shared video.")
+				readSelectedVideo(uri)
+			}
+		} catch (exception: IOException) {
+			shareFailed(exception)
+		} catch (exception: SecurityException) {
+			shareFailed(exception)
+		} catch (exception: IllegalArgumentException) {
+			shareFailed(exception)
+		} catch (exception: BadParcelableException) {
+			shareFailed(exception)
+		}
+	}
+
+	private fun shareFailed(exception: Exception) {
+		Log.w("VideoMerge", "Could not read shared videos.", exception)
+		showMessage(getString(R.string.share_invalid))
+	}
+
+	private fun chooseSharedTarget(target: SharedVideoTarget) {
+		val existing = when (target) {
+			SharedVideoTarget.MERGE -> null
+			SharedVideoTarget.TRIM -> trimClip
+			SharedVideoTarget.SPLIT -> splitClip
+			SharedVideoTarget.MIX_IMAGE -> mixDestination
+			SharedVideoTarget.MIX_AUDIO -> mixSource
+			SharedVideoTarget.COMPRESS -> compressionClip
+			SharedVideoTarget.TEXT -> textClip
+		}
+		if (existing != null) shareConfirmTarget = target else applySharedTarget(target)
+	}
+
+	private fun applySharedTarget(target: SharedVideoTarget) {
+		if (sharedVideos.isEmpty() || (sharedVideos.size > 1 && target != SharedVideoTarget.MERGE)) return
+		mode = when (target) {
+			SharedVideoTarget.MERGE -> EditorMode.MERGE
+			SharedVideoTarget.TRIM -> EditorMode.TRIM
+			SharedVideoTarget.SPLIT -> EditorMode.SPLIT
+			SharedVideoTarget.MIX_IMAGE, SharedVideoTarget.MIX_AUDIO -> EditorMode.MIX_AUDIO
+			SharedVideoTarget.COMPRESS -> EditorMode.COMPRESS
+			SharedVideoTarget.TEXT -> EditorMode.TEXT
+		}
+		sharedVideos.forEach { assignVideo(target, it) }
+		sharedVideos = emptyList()
+		shareConfirmTarget = null
+	}
+
+	override fun onNewIntent(intent: Intent) {
+		super.onNewIntent(intent)
+		setIntent(intent)
+		receiveSharedVideos(intent)
 	}
 
 	private val writePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -176,6 +258,14 @@ class MainActivity : ComponentActivity() {
 		}
 		textClip = savedInstanceState?.getString("text_uri")?.let {
 			VideoClip(Uri.parse(it), savedInstanceState.getString("text_name") ?: getString(R.string.video_fallback))
+		}
+		val sharedUris = savedInstanceState?.getStringArrayList("shared_video_uris").orEmpty()
+		val sharedNames = savedInstanceState?.getStringArrayList("shared_video_names").orEmpty()
+		sharedVideos = sharedUris.mapIndexed { index, uri ->
+			VideoClip(Uri.parse(uri), sharedNames.getOrNull(index) ?: getString(R.string.video_fallback))
+		}
+		shareConfirmTarget = savedInstanceState?.getString("share_confirm_target")?.let { saved ->
+			SharedVideoTarget.entries.firstOrNull { it.name == saved }
 		}
 		overlayText = savedInstanceState?.getString("overlay_text") ?: ""
 		textPlacement = savedInstanceState?.getString("text_placement")?.let { saved ->
@@ -207,6 +297,7 @@ class MainActivity : ComponentActivity() {
 		thresholdDb = savedInstanceState?.getFloat("threshold_db", -35f) ?: -35f
 		beforeFrames = savedInstanceState?.getString("before_frames") ?: "3"
 		afterFrames = savedInstanceState?.getString("after_frames") ?: "3"
+		if (savedInstanceState == null) receiveSharedVideos(intent)
 		enableEdgeToEdge()
 		setContent {
 			AppTheme {
@@ -251,6 +342,17 @@ class MainActivity : ComponentActivity() {
 					onAdd = ::addVideo, onRemove = ::removeVideo, onClear = { clips = emptyList() }, onMove = ::moveVideo,
 					onExport = ::requestExport, onCancel = ::cancelExport,
 				)
+				if (sharedVideos.isNotEmpty() && progress == null) {
+					ShareChooser(
+						count = sharedVideos.size,
+						confirmTarget = shareConfirmTarget,
+						onChoose = ::chooseSharedTarget,
+						onConfirm = { shareConfirmTarget?.let(::applySharedTarget) },
+						onDismiss = {
+							if (shareConfirmTarget != null) shareConfirmTarget = null else sharedVideos = emptyList()
+						},
+					)
+				}
 			}
 		}
 			if (mode == EditorMode.TRIM && trimClip != null) requestTrimPreview()
@@ -847,6 +949,9 @@ class MainActivity : ComponentActivity() {
 		outState.putString("compression_name", compressionClip?.name)
 		outState.putString("text_uri", textClip?.uri?.toString())
 		outState.putString("text_name", textClip?.name)
+		outState.putStringArrayList("shared_video_uris", ArrayList(sharedVideos.map { it.uri.toString() }))
+		outState.putStringArrayList("shared_video_names", ArrayList(sharedVideos.map { it.name }))
+		outState.putString("share_confirm_target", shareConfirmTarget?.name)
 		outState.putString("overlay_text", overlayText)
 		outState.putString("text_placement", textPlacement.name)
 		outState.putBoolean("text_full_duration", textFullDuration)
