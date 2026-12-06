@@ -139,7 +139,7 @@ internal fun MergeScreen(
     onCancel: () -> Unit,
 ) {
     val exporting = progress != null
-    var helpExpanded by rememberSaveable { mutableStateOf(true) }
+    var helpExpanded by rememberSaveable { mutableStateOf(false) }
     val beforeValid = beforeFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val afterValid = afterFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val canExport = when (mode) {
