@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
 	private var splitAudioFailed by mutableStateOf(false)
 	private var splitPositionFraction by mutableFloatStateOf(0.5f)
 	private var splitPointsUs by mutableStateOf<List<Long>>(emptyList())
+	private var splitAutomatic by mutableStateOf(false)
+	private var splitSectionSeconds by mutableStateOf("60")
+	private var splitGapSeconds by mutableStateOf("0")
 	private var splitLoading by mutableStateOf(false)
 	private var splitFailed by mutableStateOf(false)
 	private var mode by mutableStateOf(EditorMode.MERGE)
@@ -284,6 +287,9 @@ class MainActivity : ComponentActivity() {
 		mixNormalizeAudio = savedInstanceState?.getBoolean("mix_normalize_audio") ?: false
 		splitPointsUs = savedInstanceState?.getLongArray("split_points")?.toList().orEmpty()
 		splitPositionFraction = savedInstanceState?.getFloat("split_position", 0.5f) ?: 0.5f
+		splitAutomatic = savedInstanceState?.getBoolean("split_automatic") ?: false
+		splitSectionSeconds = savedInstanceState?.getString("split_section_seconds") ?: "60"
+		splitGapSeconds = savedInstanceState?.getString("split_gap_seconds") ?: "0"
 		trimClip = savedInstanceState?.getString("trim_uri")?.let {
 			VideoClip(Uri.parse(it), savedInstanceState.getString("trim_name") ?: getString(R.string.video_fallback))
 		}
@@ -312,6 +318,7 @@ class MainActivity : ComponentActivity() {
 					mixMuteAudio = mixMuteAudio, mixNormalizeAudio = mixNormalizeAudio,
 					splitDurationUs = splitDurationUs, splitPositionFraction = splitPositionFraction,
 					splitPointsUs = splitPointsUs, splitAudioSamples = splitAudioSamples, splitAudioFailed = splitAudioFailed,
+					splitAutomatic = splitAutomatic, splitSectionSeconds = splitSectionSeconds, splitGapSeconds = splitGapSeconds,
 					splitLoading = splitLoading, splitFailed = splitFailed,
 					fadeToBlack = fadeToBlack, fadeOutAtEnd = fadeOutAtEnd, normalizeAudio = normalizeAudio,
 					normalizeTrimAudio = normalizeTrimAudio,
@@ -330,6 +337,8 @@ class MainActivity : ComponentActivity() {
 					onAfterFrames = { afterFrames = it; updateTrimPreview() },
 					onSplitPosition = { splitPositionFraction = it },
 					onAddSplitPoint = ::addSplitPoint, onRemoveSplitPoint = ::removeSplitPoint,
+					onSplitAutomatic = { splitAutomatic = it }, onSplitSectionSeconds = { splitSectionSeconds = it },
+					onSplitGapSeconds = { splitGapSeconds = it },
 					onChooseMixDestination = ::chooseMixDestination, onChooseMixSource = ::chooseMixSource,
 					onMixSourceLevel = { mixSourceLevel = it },
 					onMixMuteAudio = { mixMuteAudio = it },
@@ -521,7 +530,9 @@ class MainActivity : ComponentActivity() {
 	private fun requestExport() {
 		if (mode == EditorMode.MERGE && clips.size < 2) return
 		if (mode == EditorMode.TRIM && (trimClip == null || beforeFrames.toIntOrNull() == null || afterFrames.toIntOrNull() == null)) return
-		if (mode == EditorMode.SPLIT && (splitClip == null || splitDurationUs == null || splitPointsUs.isEmpty())) return
+		val splitDuration = splitDurationUs
+		if (mode == EditorMode.SPLIT && (splitClip == null || splitDuration == null ||
+			(if (splitAutomatic) automaticSplitRanges(splitDuration, splitSectionSeconds, splitGapSeconds) == null else splitPointsUs.isEmpty()))) return
 		if (mode == EditorMode.MIX_AUDIO &&
 			!((mixDestination != null && mixSource != null) ||
 				((mixDestination != null || mixSource != null) && (mixMuteAudio || mixNormalizeAudio)))
@@ -719,12 +730,16 @@ class MainActivity : ComponentActivity() {
 		val clip = splitClip ?: return
 		val duration = splitDurationUs ?: return
 		val ranges = try {
-			calculateSplitRanges(duration, splitPointsUs)
+			if (splitAutomatic) {
+				automaticSplitRanges(duration, splitSectionSeconds, splitGapSeconds) ?: return
+			} else {
+				calculateSplitRanges(duration, splitPointsUs)
+			}
 		} catch (exception: IllegalArgumentException) {
 			showMessage(getString(R.string.export_failed))
 			return
 		}
-		if (ranges.size < 2) return
+		if (!splitAutomatic && ranges.size < 2) return
 		cancelled = false
 		splitRanges = ranges
 		splitExportIndex = 0
@@ -963,6 +978,9 @@ class MainActivity : ComponentActivity() {
 		outState.putBoolean("mix_normalize_audio", mixNormalizeAudio)
 		outState.putLongArray("split_points", splitPointsUs.toLongArray())
 		outState.putFloat("split_position", splitPositionFraction)
+		outState.putBoolean("split_automatic", splitAutomatic)
+		outState.putString("split_section_seconds", splitSectionSeconds)
+		outState.putString("split_gap_seconds", splitGapSeconds)
 		outState.putString("trim_uri", trimClip?.uri?.toString())
 		outState.putString("trim_name", trimClip?.name)
 		outState.putString("editor_mode", mode.name)

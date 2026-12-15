@@ -26,6 +26,8 @@ Choose an audio threshold and the number of frames to retain on each side of a c
 
 Move the slider and add manual cut points; the audio-level timeline and a preview of a nearby frame can help identify where to split. The frame preview updates after you stop moving the slider and can be turned off using the checkbox. You can add cuts and split as soon as the video duration is available, without waiting for audio analysis. Each resulting segment is saved as a separate video in `Movies/ClipComposer`.
 
+Alternatively, choose **Automatic sections** and enter the section length and the gap to cut out, in whole seconds (1–86400 for sections, 0–86400 for gaps). Starting at the beginning, the pattern repeats; a partial final section is kept and a partial final gap is removed. The screen shows the original duration and estimated total duration of the retained sections. Times are rounded down to whole seconds and actual exported durations may differ slightly. Automatic splitting supports up to 1000 sections.
+
 ### Mix audio
 
 Choose an image source video and an audio source video, then adjust the balance between their audio tracks. The image source picture is kept; source audio ends with the shorter video. Mute audio to remove the image source track, or normalize audio to adjust both tracks before applying the balance. With one video selected, either option can be used to process that video on its own. The result is saved as a new MP4.

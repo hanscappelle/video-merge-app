@@ -2,6 +2,7 @@ package be.hcpl.android.videomerge
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,6 +13,37 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 class SplitPreviewTest {
+    @Test
+    fun automaticSectionsRemoveGapsAndKeepPartialEnding() {
+        val ranges = automaticSplitRanges(25_500_000, "10", "3")!!
+        assertEquals(listOf(VideoRange(0, 10_000_000), VideoRange(13_000_000, 23_000_000)), ranges)
+        assertEquals(20_000_000L, ranges.sumOf { it.endUs - it.startUs })
+        assertEquals(
+            listOf(VideoRange(0, 10_000_000), VideoRange(13_000_000, 17_500_000)),
+            automaticSplitRanges(17_500_000, "10", "3"),
+        )
+    }
+
+    @Test
+    fun automaticSectionsHandleBoundariesAndZeroGap() {
+        assertEquals(listOf(VideoRange(0, 5_000_000)), automaticSplitRanges(5_000_000, "10", "3"))
+        assertEquals(listOf(VideoRange(0, 10_000_000)), automaticSplitRanges(13_000_000, "10", "3"))
+        assertEquals(
+            listOf(VideoRange(0, 10_000_000), VideoRange(10_000_000, 20_000_000)),
+            automaticSplitRanges(20_000_000, "10", "0"),
+        )
+    }
+
+    @Test
+    fun automaticSectionsRejectInvalidInputAndExcessiveParts() {
+        assertNull(automaticSplitRanges(10_000_000, "0", "1"))
+        assertNull(automaticSplitRanges(10_000_000, "1", "-1"))
+        assertNull(automaticSplitRanges(10_000_000, "86401", "0"))
+        assertNull(automaticSplitRanges(10_000_000, "1", ""))
+        assertEquals(1000, automaticSplitRanges(1_000_000_000, "1", "0")!!.size)
+        assertNull(automaticSplitRanges(1_000_001_000, "1", "0"))
+    }
+
     @Test
     fun publishesDurationBeforeAudioAnalysisFinishes() {
         val executor = Executors.newSingleThreadExecutor()

@@ -99,6 +99,9 @@ internal fun MergeScreen(
     splitPointsUs: List<Long>,
     splitAudioSamples: List<Float>,
     splitAudioFailed: Boolean,
+    splitAutomatic: Boolean,
+    splitSectionSeconds: String,
+    splitGapSeconds: String,
     splitLoading: Boolean,
     splitFailed: Boolean,
     fadeToBlack: Boolean,
@@ -124,6 +127,9 @@ internal fun MergeScreen(
     onSplitPosition: (Float) -> Unit,
     onAddSplitPoint: () -> Unit,
     onRemoveSplitPoint: (Long) -> Unit,
+    onSplitAutomatic: (Boolean) -> Unit,
+    onSplitSectionSeconds: (String) -> Unit,
+    onSplitGapSeconds: (String) -> Unit,
     onChooseMixDestination: () -> Unit,
     onChooseMixSource: () -> Unit,
     onMixSourceLevel: (Float) -> Unit,
@@ -148,10 +154,12 @@ internal fun MergeScreen(
     var textPreviewEnabled by rememberSaveable { mutableStateOf(true) }
     val beforeValid = beforeFrames.toIntOrNull()?.let { it in 0..3000 } == true
     val afterValid = afterFrames.toIntOrNull()?.let { it in 0..3000 } == true
+    val automaticRanges = splitDurationUs?.let { automaticSplitRanges(it, splitSectionSeconds, splitGapSeconds) }
     val canExport = when (mode) {
         EditorMode.MERGE -> clips.size >= 2
         EditorMode.TRIM -> trimClip != null && beforeValid && afterValid
-        EditorMode.SPLIT -> splitClip != null && splitDurationUs != null && splitPointsUs.isNotEmpty()
+        EditorMode.SPLIT -> splitClip != null && splitDurationUs != null &&
+            if (splitAutomatic) automaticRanges != null else splitPointsUs.isNotEmpty()
         EditorMode.MIX_AUDIO -> (mixDestination != null && mixSource != null) ||
             ((mixDestination != null || mixSource != null) && (mixMuteAudio || mixNormalizeAudio))
         EditorMode.COMPRESS -> compressionClip != null
@@ -323,13 +331,13 @@ internal fun MergeScreen(
                         )
                         Text(stringResource(R.string.text_placement), style = MaterialTheme.typography.titleSmall)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            CompressionOption(
+                            SelectionOption(
                                 stringResource(R.string.text_centered_large),
                                 textPlacement == TextPlacement.CENTERED,
                                 !exporting,
                                 Modifier.weight(1f),
                             ) { onTextPlacement(TextPlacement.CENTERED) }
-                            CompressionOption(
+                            SelectionOption(
                                 stringResource(R.string.text_bottom_left_small),
                                 textPlacement == TextPlacement.BOTTOM_LEFT,
                                 !exporting,
@@ -349,13 +357,13 @@ internal fun MergeScreen(
                         }
                         Text(stringResource(R.string.text_duration), style = MaterialTheme.typography.titleSmall)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            CompressionOption(
+                            SelectionOption(
                                 stringResource(R.string.text_full_duration),
                                 textFullDuration,
                                 !exporting,
                                 Modifier.weight(1f),
                             ) { onTextFullDuration(true) }
-                            CompressionOption(
+                            SelectionOption(
                                 stringResource(R.string.text_timed_duration),
                                 !textFullDuration,
                                 !exporting,
@@ -439,6 +447,12 @@ internal fun MergeScreen(
                             Text(stringResource(R.string.empty))
                         }
                         if (splitClip != null) {
+                            Column(Modifier.selectableGroup()) {
+                                SelectionOption(stringResource(R.string.split_manual), !splitAutomatic, !exporting) { onSplitAutomatic(false) }
+                                SelectionOption(stringResource(R.string.split_automatic), splitAutomatic, !exporting) { onSplitAutomatic(true) }
+                            }
+                        }
+                        if (splitClip != null && !splitAutomatic) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                     .toggleable(value = splitFramePreviewEnabled, enabled = !exporting, onValueChange = { splitFramePreviewEnabled = it }),
@@ -451,72 +465,102 @@ internal fun MergeScreen(
                         when {
                             splitFailed -> Text(stringResource(R.string.split_duration_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             splitDurationUs != null -> {
-                                if (splitClip != null && splitFramePreviewEnabled) {
-                                    SplitFramePreview(splitClip.uri, splitPreviewPositionUs(splitDurationUs, splitPositionFraction))
-                                }
-                                when {
-                                    splitLoading -> AnalysisLoading(stringResource(R.string.split_audio_loading))
-                                    splitAudioFailed -> Text(
-                                        stringResource(R.string.split_audio_failed),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                    splitAudioSamples.isEmpty() -> Text(
-                                        stringResource(R.string.split_audio_unavailable),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    else -> SplitAudioTimeline(splitAudioSamples, splitDurationUs)
-                                }
-                                Text(
-                                    stringResource(R.string.split_selected_cut, formatDuration((splitDurationUs.toDouble() * splitPositionFraction / 1_000).toLong())),
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Slider(
-                                    value = splitPositionFraction,
-                                    onValueChange = onSplitPosition,
-                                    valueRange = 0f..1f,
-                                    enabled = !exporting,
-                                    modifier = Modifier.fillMaxWidth().drawWithContent {
-                                        drawContent()
-                                        val duration = splitDurationUs ?: return@drawWithContent
-                                        val inset = 10.dp.toPx()
-                                        val trackWidth = size.width - 2 * inset
-                                        if (trackWidth > 0) {
-                                            val markerHeight = 14.dp.toPx()
-                                            val centerY = size.height / 2
-                                            splitPointsUs.forEach { point ->
-                                                val fraction = (point.toDouble() / duration).toFloat().coerceIn(0f, 1f)
-                                                val x = inset + trackWidth * fraction
-                                                drawLine(
-                                                    color = splitMarkerOutlineColor,
-                                                    start = Offset(x, centerY - markerHeight / 2),
-                                                    end = Offset(x, centerY + markerHeight / 2),
-                                                    strokeWidth = 4.dp.toPx(),
-                                                )
-                                                drawLine(
-                                                    color = splitMarkerColor,
-                                                    start = Offset(x, centerY - markerHeight / 2),
-                                                    end = Offset(x, centerY + markerHeight / 2),
-                                                    strokeWidth = 2.dp.toPx(),
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
-                                OutlinedButton(onClick = onAddSplitPoint, enabled = !exporting && canAddSplitPoint) {
-                                    Icon(Icons.Default.Add, contentDescription = null)
-                                    Text(stringResource(R.string.split_add_cut_point))
-                                }
-                                Text(stringResource(R.string.split_points_count, splitPointsUs.size), style = MaterialTheme.typography.titleSmall)
-                                if (splitPointsUs.isEmpty()) {
-                                    Text(stringResource(R.string.split_no_cut_points), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (splitAutomatic) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = splitSectionSeconds,
+                                            onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) onSplitSectionSeconds(it) },
+                                            label = { Text(stringResource(R.string.split_section_seconds)) },
+                                            modifier = Modifier.weight(1f), singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            enabled = !exporting, isError = parseSplitSeconds(splitSectionSeconds, false) == null,
+                                        )
+                                        OutlinedTextField(
+                                            value = splitGapSeconds,
+                                            onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) onSplitGapSeconds(it) },
+                                            label = { Text(stringResource(R.string.split_gap_seconds)) },
+                                            modifier = Modifier.weight(1f), singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            enabled = !exporting, isError = parseSplitSeconds(splitGapSeconds, true) == null,
+                                        )
+                                    }
+                                    Text(stringResource(R.string.split_automatic_help), style = MaterialTheme.typography.bodySmall)
+                                    Text(stringResource(R.string.split_original_duration, formatDuration(splitDurationUs / 1_000)))
+                                    if (automaticRanges != null) {
+                                        val retainedUs = automaticRanges.sumOf { it.endUs - it.startUs }
+                                        Text(stringResource(R.string.split_result_duration, formatDuration(retainedUs / 1_000), automaticRanges.size))
+                                        Text(stringResource(R.string.split_duration_estimate), style = MaterialTheme.typography.bodySmall)
+                                    } else if (parseSplitSeconds(splitSectionSeconds, false) != null && parseSplitSeconds(splitGapSeconds, true) != null) {
+                                        Text(stringResource(R.string.split_too_many_parts, MAX_AUTOMATIC_SPLIT_PARTS), color = MaterialTheme.colorScheme.error)
+                                    }
                                 } else {
-                                    splitPointsUs.forEach { point ->
-                                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(formatDuration(point / 1_000), modifier = Modifier.weight(1f))
-                                            IconButton(onClick = { onRemoveSplitPoint(point) }, enabled = !exporting) {
-                                                Icon(Icons.Default.Close, stringResource(R.string.remove_split_point))
+                                    if (splitClip != null && splitFramePreviewEnabled) {
+                                        SplitFramePreview(splitClip.uri, splitPreviewPositionUs(splitDurationUs, splitPositionFraction))
+                                    }
+                                    when {
+                                        splitLoading -> AnalysisLoading(stringResource(R.string.split_audio_loading))
+                                        splitAudioFailed -> Text(
+                                            stringResource(R.string.split_audio_failed),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                        splitAudioSamples.isEmpty() -> Text(
+                                            stringResource(R.string.split_audio_unavailable),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        else -> SplitAudioTimeline(splitAudioSamples, splitDurationUs)
+                                    }
+                                    Text(
+                                        stringResource(R.string.split_selected_cut, formatDuration((splitDurationUs.toDouble() * splitPositionFraction / 1_000).toLong())),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Slider(
+                                        value = splitPositionFraction,
+                                        onValueChange = onSplitPosition,
+                                        valueRange = 0f..1f,
+                                        enabled = !exporting,
+                                        modifier = Modifier.fillMaxWidth().drawWithContent {
+                                            drawContent()
+                                            val duration = splitDurationUs ?: return@drawWithContent
+                                            val inset = 10.dp.toPx()
+                                            val trackWidth = size.width - 2 * inset
+                                            if (trackWidth > 0) {
+                                                val markerHeight = 14.dp.toPx()
+                                                val centerY = size.height / 2
+                                                splitPointsUs.forEach { point ->
+                                                    val fraction = (point.toDouble() / duration).toFloat().coerceIn(0f, 1f)
+                                                    val x = inset + trackWidth * fraction
+                                                    drawLine(
+                                                        color = splitMarkerOutlineColor,
+                                                        start = Offset(x, centerY - markerHeight / 2),
+                                                        end = Offset(x, centerY + markerHeight / 2),
+                                                        strokeWidth = 4.dp.toPx(),
+                                                    )
+                                                    drawLine(
+                                                        color = splitMarkerColor,
+                                                        start = Offset(x, centerY - markerHeight / 2),
+                                                        end = Offset(x, centerY + markerHeight / 2),
+                                                        strokeWidth = 2.dp.toPx(),
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    )
+                                    OutlinedButton(onClick = onAddSplitPoint, enabled = !exporting && canAddSplitPoint) {
+                                        Icon(Icons.Default.Add, contentDescription = null)
+                                        Text(stringResource(R.string.split_add_cut_point))
+                                    }
+                                    Text(stringResource(R.string.split_points_count, splitPointsUs.size), style = MaterialTheme.typography.titleSmall)
+                                    if (splitPointsUs.isEmpty()) {
+                                        Text(stringResource(R.string.split_no_cut_points), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        splitPointsUs.forEach { point ->
+                                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(formatDuration(point / 1_000), modifier = Modifier.weight(1f))
+                                                IconButton(onClick = { onRemoveSplitPoint(point) }, enabled = !exporting) {
+                                                    Icon(Icons.Default.Close, stringResource(R.string.remove_split_point))
+                                                }
                                             }
                                         }
                                     }
@@ -554,7 +598,7 @@ internal fun MergeScreen(
                                 CompressionResolution.P720 -> stringResource(R.string.compression_short_edge, 720)
                                 CompressionResolution.P480 -> stringResource(R.string.compression_short_edge, 480)
                             }
-                            CompressionOption(label, compressionResolution == option, !exporting) { onCompressionResolution(option) }
+                            SelectionOption(label, compressionResolution == option, !exporting) { onCompressionResolution(option) }
                         }
                         Text(stringResource(R.string.compression_bitrate), style = MaterialTheme.typography.titleSmall)
                         CompressionBitrate.entries.forEach { option ->
@@ -563,7 +607,7 @@ internal fun MergeScreen(
                                 CompressionBitrate.MEDIUM -> R.string.compression_bitrate_medium
                                 CompressionBitrate.LOW_COMPRESSION -> R.string.compression_bitrate_low
                             })
-                            CompressionOption(label, compressionBitrate == option, !exporting) { onCompressionBitrate(option) }
+                            SelectionOption(label, compressionBitrate == option, !exporting) { onCompressionBitrate(option) }
                         }
                         Text(stringResource(R.string.compression_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -794,7 +838,7 @@ private fun CompressionEstimates(uri: android.net.Uri, resolution: CompressionRe
 }
 
 @Composable
-private fun CompressionOption(
+private fun SelectionOption(
     label: String,
     selected: Boolean,
     enabled: Boolean,
